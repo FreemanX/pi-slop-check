@@ -1,0 +1,47 @@
+{
+  "name": "slop",
+  "version": "1.0.0",
+  "description": "Measures how redundant (verbosity) and how complexity-concentrated (erosion) code is: SlopCodeBench metrics with scb-check rules, for a commit, files, or a directory. Python, TypeScript/TSX, JavaScript/JSX, C/C++, Rust.",
+  "license": "Apache-2.0",
+  "author": "FreemanX",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/FreemanX/slop.git"
+  },
+  "homepage": "https://github.com/FreemanX/slop#readme",
+  "bugs": {
+    "url": "https://github.com/FreemanX/slop/issues"
+  },
+  "keywords": [
+    "pi-package",
+    "pi-extension",
+    "slopcodebench",
+    "code-quality",
+    "static-analysis",
+    "code-metrics"
+  ],
+  "files": [
+    "extensions/slop/**",
+    "scripts/build.sh",
+    "docs/",
+    "THIRD_PARTY_LICENSES.md"
+  ],
+  "scripts": {
+    "build": "scripts/build.sh",
+    "test": "tests/run-all.sh"
+  },
+  "pi": {
+    "extensions": [
+      "./extensions/slop/index.ts"
+    ]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*",
+    "typebox": "*"
+  },
+  "devDependencies": {
+    "typebox": "^1.3.34",
+    "web-tree-sitter": "0.25.10"
+  }
+}

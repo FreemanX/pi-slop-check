@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="820" viewBox="0 0 1280 820" role="img" aria-label="slop architecture: pi extension and standalone analyzers to JSON report and text summary">
+  <rect width="1280" height="820" fill="#ffffff"/>
+  <g font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#111827">
+    <text x="40" y="52" font-size="26" font-weight="700">slop: Pi extension + standalone analyzer</text>
+    <text x="40" y="78" font-size="14" fill="#4b5563">Static measurement of verbosity and structural erosion (SlopCodeBench metrics, scb-check rules)</text>
+
+    <!-- Entry points -->
+    <rect x="40" y="108" width="360" height="108" rx="10" fill="#eef2ff" stroke="#4f46e5" stroke-width="2"/>
+    <text x="60" y="136" font-size="15" font-weight="700">Pi extension</text>
+    <text x="60" y="160" font-size="13" font-family="ui-monospace, Menlo, Consolas, monospace">/slop [commit | path | file...]</text>
+    <text x="60" y="182" font-size="13" font-family="ui-monospace, Menlo, Consolas, monospace">measure_slop tool (params)</text>
+    <text x="60" y="202" font-size="12" fill="#4b5563">extensions/slop/index.ts</text>
+
+    <rect x="440" y="108" width="360" height="108" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="2"/>
+    <text x="460" y="136" font-size="15" font-weight="700">Standalone analyzers</text>
+    <text x="460" y="160" font-size="13" font-family="ui-monospace, Menlo, Consolas, monospace">analyze.py --json</text>
+    <text x="460" y="182" font-size="13" font-family="ui-monospace, Menlo, Consolas, monospace">analyze_generic.mjs / .bundle.mjs</text>
+    <text x="460" y="202" font-size="12" fill="#4b5563">same JSON schema for both</text>
+
+    <rect x="840" y="108" width="400" height="108" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+    <text x="860" y="136" font-size="15" font-weight="700">Scope resolution</text>
+    <text x="860" y="160" font-size="13">commit hash (git diff-tree vs first parent)</text>
+    <text x="860" y="182" font-size="13">directory scan (max 5000 files) or named files</text>
+    <text x="860" y="202" font-size="12" fill="#4b5563">tests and generated files skipped by default</text>
+
+    <path d="M220 216 L220 246 L640 246 L640 216" fill="none" stroke="#6b7280" stroke-width="2"/>
+    <line x1="640" y1="280" x2="640" y2="300" stroke="#6b7280" stroke-width="2"/>
+    <polygon points="640,308 634,298 646,298" fill="#6b7280"/>
+
+    <!-- Language dispatch -->
+    <rect x="40" y="310" width="570" height="140" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2"/>
+    <text x="60" y="338" font-size="15" font-weight="700">Python path</text>
+    <text x="60" y="362" font-size="13" font-family="ui-monospace, Menlo, Consolas, monospace">extensions/slop/analyze.py</text>
+    <text x="60" y="384" font-size="13">stdlib ast + tokenize: CC, cog, SLOC, clones</text>
+    <text x="60" y="406" font-size="13">ast-grep rules: resources/slop_rules/*.yaml</text>
+    <text x="60" y="428" font-size="12" fill="#4b5563">LCOV coverage, CRAP, near-duplicate units, mutation sites</text>
+
+    <rect x="650" y="310" width="590" height="140" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
+    <text x="670" y="338" font-size="15" font-weight="700">Tree-sitter path: TypeScript/TSX, JavaScript/JSX, C/C++, Rust</text>
+    <text x="670" y="362" font-size="13" font-family="ui-monospace, Menlo, Consolas, monospace">extensions/slop/analyze_generic.bundle.mjs</text>
+    <text x="670" y="384" font-size="13">generic walker + per-language tables (port of scb-check generic.py)</text>
+    <text x="670" y="406" font-size="13">WASM grammars: resources/grammars/*.wasm (pinned in VERSIONS)</text>
+    <text x="670" y="428" font-size="12" fill="#4b5563">web-tree-sitter runtime; no native build</text>
+
+    <line x1="640" y1="450" x2="640" y2="472" stroke="#6b7280" stroke-width="2"/>
+    <polygon points="640,480 634,470 646,470" fill="#6b7280"/>
+
+    <!-- Measurement -->
+    <rect x="40" y="482" width="1200" height="96" rx="10" fill="#f9fafb" stroke="#374151" stroke-width="2"/>
+    <text x="60" y="510" font-size="15" font-weight="700">Per-file measurement</text>
+    <text x="60" y="534" font-size="13">SLOC, CC, cognitive complexity, clone SLOC, slop-rule flagged SLOC, trivial wrappers, functions[]</text>
+    <text x="60" y="558" font-size="13">Scoring port of scb-check/reporting/score.py: verbosity, erosion, cog erosion; verdict GOOD / WATCH / BAD</text>
+
+    <line x1="640" y1="578" x2="640" y2="600" stroke="#6b7280" stroke-width="2"/>
+    <polygon points="640,608 634,598 646,598" fill="#6b7280"/>
+
+    <!-- Reference lines -->
+    <rect x="40" y="610" width="1200" height="74" rx="10" fill="#fdf2f8" stroke="#be185d" stroke-width="2"/>
+    <text x="60" y="638" font-size="15" font-weight="700">Reference lines (optional evidence, no pass/fail gates)</text>
+    <text x="60" y="662" font-size="13">CRAP per function (LCOV coverage) | near-duplicate pairs (Jaccard 0.8) | mutation sites (opt-in, temp overlay)</text>
+
+    <line x1="640" y1="684" x2="640" y2="706" stroke="#6b7280" stroke-width="2"/>
+    <polygon points="640,714 634,704 646,704" fill="#6b7280"/>
+
+    <!-- Outputs -->
+    <rect x="40" y="716" width="285" height="86" rx="10" fill="#ecfeff" stroke="#0891b2" stroke-width="2"/>
+    <text x="56" y="742" font-size="13" font-weight="700">Text summary</text>
+    <text x="56" y="762" font-size="12">verdict, top files, top functions,</text>
+    <text x="56" y="780" font-size="12">reference lines, json: path</text>
+
+    <rect x="345" y="716" width="315" height="86" rx="10" fill="#ecfeff" stroke="#0891b2" stroke-width="2"/>
+    <text x="361" y="742" font-size="13" font-weight="700">Full JSON report</text>
+    <text x="361" y="762" font-size="11.5" font-family="ui-monospace, Menlo, Consolas, monospace">$TMPDIR/pi-slop-&lt;uid&gt;/slop-*.json</text>
+    <text x="361" y="780" font-size="12">files[], functions[], reference{}</text>
+
+    <rect x="680" y="716" width="265" height="86" rx="10" fill="#ecfeff" stroke="#0891b2" stroke-width="2"/>
+    <text x="696" y="742" font-size="13" font-weight="700">Markdown report</text>
+    <text x="696" y="762" font-size="12">--to-file [report.md]</text>
+    <text x="696" y="780" font-size="12">self-contained, explains scores</text>
+
+    <rect x="965" y="716" width="275" height="86" rx="10" fill="#ecfeff" stroke="#0891b2" stroke-width="2"/>
+    <text x="981" y="742" font-size="13" font-weight="700">TUI feedback</text>
+    <text x="981" y="762" font-size="12">5 progress stages, colored bands,</text>
+    <text x="981" y="780" font-size="12">Esc cancels subprocesses</text>
+  </g>
+</svg>

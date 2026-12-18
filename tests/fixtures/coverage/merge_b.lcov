@@ -1,0 +1,17 @@
+TN:merge half B: hits only lines 9-15 (handle_b); see tests/crapptest.mjs section 12
+SF:clones.py
+DA:1,0
+DA:2,0
+DA:3,0
+DA:4,0
+DA:5,0
+DA:6,0
+DA:7,0
+DA:9,1
+DA:10,1
+DA:11,1
+DA:12,1
+DA:13,1
+DA:14,1
+DA:15,1
+end_of_record

@@ -1,0 +1,11 @@
+# Prebuilt tree-sitter grammars (WASM), vendored from the npm packages below.
+# Loaded with web-tree-sitter (pinned in package.json). To update: install the
+# new package version with --ignore-scripts, copy its .wasm file here, and
+# chmod 644 it (npm ships some as 755; keep the vendored files non-executable).
+tree-sitter-c          0.24.1 tree-sitter-c.wasm
+tree-sitter-cpp        0.23.4 tree-sitter-cpp.wasm
+tree-sitter-rust       0.24.0 tree-sitter-rust.wasm
+tree-sitter-typescript 0.23.2 tree-sitter-typescript.wasm
+tree-sitter-javascript 0.25.0 tree-sitter-javascript.wasm
+tree-sitter-tsx        0.23.2 tree-sitter-tsx.wasm (from tree-sitter-typescript)
+web-tree-sitter        0.25.10 tree-sitter.wasm (runtime, from web-tree-sitter)
