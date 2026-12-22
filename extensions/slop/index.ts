@@ -74,7 +74,7 @@ const SUPPORTED_DESC = ".py/.ts/.tsx/.js/.jsx/.c/.cpp/.h/.rs";
 const DEFAULT_DIR_EXCLUDES = new Set([
   ".git", ".venv", "venv", "env", ".env", "__pycache__", "build", "dist",
   "node_modules", "site-packages", ".mypy_cache", ".pytest_cache",
-  ".ruff_cache", ".tox",
+  ".ruff_cache", ".tox", "target", ".next", ".nuxt", ".cache",
 ]);
 // Component-wise test detection. Substring matching was wrong: it treated any
 // path containing "test" (e.g. /tmp/sloptest, repos named "latest") as tests.
@@ -179,6 +179,11 @@ function walk(dir: string, includeTests: boolean): string[] {
 
 const MAX_WALK_FILES = 5000;
 const NO_TARGET = "nothing to measure: pass a commit hash, directory or files";
+/** Reject an empty or whitespace-only value so it never silently means cwd. */
+function requireTarget(v: unknown, name: string): string {
+  if (typeof v !== "string" || !v.trim()) throw new Error(`empty ${name}: ${NO_TARGET}`);
+  return v;
+}
 /** Verdict bands. Calibrated in README (paper ratios + human-vs-agent gap):
  *  verbosity good<0.05 bad>0.15; erosion good<0.3 bad>0.6. Deltas across
  *  iterations matter more than absolutes (paper §3: erosion rises in 77%). */
@@ -209,7 +214,6 @@ async function run(cmd: string, args: string[], opts: { cwd?: string; timeout?: 
 export function worst(...bands: Band[]): Band {
   return bands.includes("bad") ? "bad" : bands.includes("watch") ? "watch" : "good";
 }
-const BAND_DOT: Record<Band, string> = { good: "●", watch: "◐", bad: "●" };
 
 export function verdictWord(report: any): string {
   return worst(
@@ -580,7 +584,7 @@ export function markdownReport(report: any, cwd: string, now: Date = new Date())
 type ReportOutputs = { toFile?: string | true };
 
 /** Write the report where asked. */
-async function deliverReport(report: any, cwd: string, out: ReportOutputs, signal?: AbortSignal):
+async function deliverReport(report: any, cwd: string, out: ReportOutputs):
     Promise<{ lines: string[]; report_path?: string; json_path?: string; json_error?: string }> {
   const report_path = out.toFile ? writeReport(report, cwd, out.toFile) : undefined;
   const lines = report_path ? [`report: ${report_path}`] : [];
@@ -617,14 +621,21 @@ export function jsonDirName(uid = typeof process.getuid === "function" ? process
   return uid === null || uid === undefined ? "pi-slop" : `pi-slop-${uid}`;
 }
 const jsonDir = () => join(tmpdir(), jsonDirName());
-// Names Slop writes: JSON reports, and coverage output + log + success marker.
-const JSON_NAME_RE = /^(slop-[A-Za-z0-9._-]+\.json|cov-[A-Za-z0-9._-]+\.lcov(\.log|\.ok\.json)?)$/;
+// Names Slop writes: JSON reports, and coverage output + log.
+const JSON_NAME_RE = /^(slop-[A-Za-z0-9._-]+\.json|cov-[A-Za-z0-9._-]+\.lcov(\.log)?)$/;
 const JSON_SWEEP_MS = 7 * 24 * 3600 * 1000;
 let jsonCounter = 0;
 
 export function jsonReportPath(report: any, now: Date = new Date()): string {
   const ts = now.toISOString().replace(/[:.]/g, "-").replace("T", "_").slice(0, 19);
-  return join(jsonDir(), `slop-${scopeSlug(report)}-${ts}-${process.pid}.json`);
+  const base = `slop-${scopeSlug(report)}`;
+  // Two runs in the same second would otherwise share a name: insert a counter
+  // before the timestamp until the path is free.
+  for (let n = 0; ; n++) {
+    const stem = n ? `${base}-${n}-${ts}-${process.pid}` : `${base}-${ts}-${process.pid}`;
+    const p = join(jsonDir(), `${stem}.json`);
+    if (!existsSync(p)) return p;
+  }
 }
 
 /** The temp dir can be shared (/tmp on Linux): refuse a pre-existing report dir that is a symlink, owned by
@@ -648,7 +659,8 @@ export function ensureJsonDir(): string {
 export function writeJsonReport(report: any, path?: string): string {
   const dest = path ?? jsonReportPath(report);
   const dir = dirname(dest);
-  ensureJsonDir();
+  if (dir === jsonDir()) ensureJsonDir();
+  else mkdirSync(dir, { recursive: true, mode: 0o700 });
   const tmp = `${dest}.${process.pid}.${jsonCounter++}.tmp.json`;
   // 'wx' fails on a pre-planted file or symlink instead of following it.
   writeFileSync(tmp, JSON.stringify(report) + "\n", { mode: 0o600, flag: "wx" });
@@ -694,16 +706,47 @@ function mergeAnalysis(agg: Analysis, j: any): void {
   agg.dup_truncated = agg.dup_truncated || (j.dup_truncated ?? false);
 }
 
-async function runGroup(g: AnalyzerGroup, agg: Analysis, prog?: Progress & { signal?: AbortSignal }): Promise<void> {
-  if (!g.files.length) return;
-  prog?.stage(`parsing ${g.files.length} ${g.label} files`, g.stage, 5); prog?.checkCancelled();
+const FILES_INLINE_MAX = 200;
+let filesListCounter = 0;
+
+async function runAnalyzerOnce(g: AnalyzerGroup, extra: string[], prog?: Progress & { signal?: AbortSignal }): Promise<Analysis> {
   let stdout: string;
   try {
-    ({ stdout } = await run(g.cmd, [...g.args, ...g.files], { signal: prog?.signal }));
+    ({ stdout } = await run(g.cmd, [...g.args, ...extra], { signal: prog?.signal }));
   } catch (e: any) {
     throw new Error(`${g.label} analyzer failed: ${String(e?.stderr ?? e).slice(0, 500)}`);
   }
-  mergeAnalysis(agg, JSON.parse(stdout));
+  return JSON.parse(stdout);
+}
+
+/** A file list past the inline limit goes to the analyzer as a JSON file path
+ *  (ARG_MAX safety). An analyzer that does not read the list yields no files,
+ *  so fall back to inline chunks. */
+async function runGroupLarge(g: AnalyzerGroup, agg: Analysis, prog?: Progress & { signal?: AbortSignal }): Promise<void> {
+  const listFile = join(tmpdir(), `pi-slop-files-${process.pid}-${Date.now()}-${filesListCounter++}.json`);
+  const files = new Set(g.files.map((f) => resolve(f)));
+  let listed: Analysis | null = null;
+  try {
+    writeFileSync(listFile, JSON.stringify(g.files));
+    listed = await runAnalyzerOnce(g, ["--files-json", listFile], prog);
+  } catch { listed = null; }
+  finally { removeFile(listFile); }
+  // An analyzer that does not read the list measures the list file itself (or
+  // nothing): only a result whose files are all in scope means the list was read.
+  if (listed && listed.files.length && listed.files.every((f) => files.has(resolve(f.file)))) {
+    mergeAnalysis(agg, listed);
+    return;
+  }
+  // An analyzer without --files-json support needs the whole list in one
+  // invocation (cross-file clones and near-duplicates span the list).
+  mergeAnalysis(agg, await runAnalyzerOnce(g, g.files, prog));
+}
+
+async function runGroup(g: AnalyzerGroup, agg: Analysis, prog?: Progress & { signal?: AbortSignal }): Promise<void> {
+  if (!g.files.length) return;
+  prog?.stage(`parsing ${g.files.length} ${g.label} files`, g.stage, 5); prog?.checkCancelled();
+  if (g.files.length > FILES_INLINE_MAX) { await runGroupLarge(g, agg, prog); return; }
+  mergeAnalysis(agg, await runAnalyzerOnce(g, g.files, prog));
 }
 
 async function runAnalyzer(files: string[], prog?: Progress & { signal?: AbortSignal }, coverageResolved?: string[], displayBase?: string, mutSites?: boolean): Promise<Analysis> {
@@ -727,7 +770,8 @@ async function runAnalyzer(files: string[], prog?: Progress & { signal?: AbortSi
   return agg;
 }
 
-/** Report lines for files the parser could only partly read, and skipped files with reasons. */
+/** Report lines for files the parser could only partly read, files skipped with
+ *  reasons, and files the analyzer could not read at all. */
 function fileWarnings(errors: any[], displayBase: string): string[] {
   const out: string[] = [];
   const partial = errors.filter((e) => /parsed with syntax errors/.test(String(e.error))).length;
@@ -738,23 +782,28 @@ function fileWarnings(errors: any[], displayBase: string): string[] {
     .map((e) => `${relative(realDir(displayBase), realDir(resolve(e.file)))} (${String(e.error).replace("skipped: ", "")})`);
   if (skipped.length > shown.length) shown.push(`and ${skipped.length - shown.length} more`);
   if (skipped.length) out.push(`${skipped.length} file(s) skipped: ${shown.join(", ")}`);
+  const failed = errors.filter((e) => !e.skipped && !/parsed with syntax errors/.test(String(e.error)));
+  const fshown = failed.slice(0, 10)
+    .map((e) => `${relative(realDir(displayBase), realDir(resolve(e.file)))} (${String(e.error).slice(0, 120)})`);
+  if (failed.length > fshown.length) fshown.push(`and ${failed.length - fshown.length} more`);
+  if (failed.length) out.push(`${failed.length} file(s) could not be analyzed: ${fshown.join(", ")}`);
   return out;
 }
 
-function loadRuleData(): { severities: Map<string, string>; thresholds: Map<string, number>; ids: Set<string>; messages: Map<string, string> } {
+export function loadRuleData(dir: string = RULES_DIR): { severities: Map<string, string>; thresholds: Map<string, number>; ids: Set<string>; messages: Map<string, string> } {
   const severities = new Map<string, string>();
   const thresholds = new Map<string, number>();
   const messages = new Map<string, string>();
   const ids = new Set<string>(STRUCT_IDS);
-  for (const f of readdirSync(RULES_DIR).filter((x) => x.endsWith(".yaml")).sort()) {
-    const text = readFileSync(join(RULES_DIR, f), "utf8");
+  for (const f of readdirSync(dir).filter((x) => x.endsWith(".yaml")).sort()) {
+    const text = readFileSync(join(dir, f), "utf8");
     for (const doc of text.split(/^---\s*$/m)) {
       const id = doc.match(/^\s*id:\s*(\S+)/m)?.[1];
       if (!id) continue;
       ids.add(id);
       severities.set(id, doc.match(/^\s*severity:\s*(\S+)/m)?.[1] ?? "warning");
       // The rule's own message is the fix advice; surface it in reports.
-      const msg = doc.match(/^\s*message:\s*"([^"]+)"/m)?.[1] ?? doc.match(/^\s*message:\s*(.+)$/m)?.[1];
+      const msg = doc.match(/^\s*message:\s*"((?:\\.|[^"\\])*)"/m)?.[1]?.replace(/\\"/g, '"') ?? doc.match(/^\s*message:\s*(.+)$/m)?.[1];
       if (msg) messages.set(id, msg.trim());
       const mm = doc.match(/min_file_count:\s*(\d+)/);
       if (mm && parseInt(mm[1], 10) > 1) thresholds.set(id, parseInt(mm[1], 10));
@@ -781,7 +830,7 @@ export function sweepStaleTemp(dir: string = tmpdir()): string[] {
   let entries: string[] = [];
   try { entries = readdirSync(dir); } catch { return removed; }
   for (const name of entries) {
-    const m = name.match(/^pi-slop-(?:commit|rules|base|mut)-(\d+)-/);
+    const m = name.match(/^pi-slop-(?:commit|rules|base|mut|files)-(\d+)-/);
     if (!m) continue;
     const pid = Number(m[1]);
     if (pid === process.pid || pidAlive(pid)) continue;
@@ -811,9 +860,22 @@ export function astGrepCommand(has: (name: string) => boolean = onPath): [string
   return has("ast-grep") ? ["ast-grep", []] : ["npx", ["-y", "-p", "@ast-grep/cli", "ast-grep"]];
 }
 
+const AST_GREP_CHUNK = 400;
+
 /** null when ast-grep could not run (none installed and npx has no registry access). */
 async function runAstGrep(pyFiles: string[], rulesFile: string, signal?: AbortSignal): Promise<any[] | null> {
   if (!pyFiles.length) return [];
+  const hits: any[] = [];
+  // Many files exceed the OS argument limit: scan in bounded chunks and merge.
+  for (let i = 0; i < pyFiles.length; i += AST_GREP_CHUNK) {
+    const got = await runAstGrepChunk(pyFiles.slice(i, i + AST_GREP_CHUNK), rulesFile, signal);
+    if (got === null) return null;
+    hits.push(...got);
+  }
+  return hits.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
+}
+
+async function runAstGrepChunk(pyFiles: string[], rulesFile: string, signal?: AbortSignal): Promise<any[] | null> {
   let stdout: string;
   const [cmd, prefix] = astGrepCommand();
   try {
@@ -834,7 +896,7 @@ async function runAstGrep(pyFiles: string[], rulesFile: string, signal?: AbortSi
         end: Number(p.range.end.line) + 1, rule_id: String(p.ruleId), severity: sev });
     } catch { /* skip malformed */ }
   }
-  return hits.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
+  return hits;
 }
 
 /** Trivial-wrapper detection (Python-only): single
@@ -842,7 +904,7 @@ async function runAstGrep(pyFiles: string[], rulesFile: string, signal?: AbortSi
  *  param directly. Skips dunder, decorated, literals, and calls to unknown
  *  (external) names. */
 function trivialWrappers(functions: Fn[], sources: Map<string, string>): any[] {
-  const names = new Set(functions.map((f) => f.name));
+  const names = new Set(functions.filter((f) => PY_EXT.has(extOf(f.file))).map((f) => f.name));
   const out: any[] = [];
   for (const fn of functions) {
     if (!PY_EXT.has(extOf(fn.file)) || fn.dunder || fn.decorators > 0) continue;
@@ -850,7 +912,8 @@ function trivialWrappers(functions: Fn[], sources: Map<string, string>): any[] {
     if (!src) continue;
     const expr = singleReturnExpr(fn, src);
     if (expr === null) continue;
-    if (isForwardingCall(expr, fn, src, names) || isBareName(expr))
+    const params = callParams(src.split("\n")[fn.start - 1] ?? "");
+    if (isForwardingCall(expr, params, names) || isBareName(expr, params))
       out.push(wrapperFinding(fn));
   }
   return out;
@@ -860,13 +923,31 @@ function singleLineReturnExpr(fn: Fn, src: string): string | null {
   if (fn.start !== fn.end) return null;
   const line = (src.split("\n")[fn.start - 1] ?? "").trim();
   const py = line.match(/^(?:async\s+)?def\s+\w+\s*\(.*\)\s*(?:->\s*[^:]+)?\s*:\s*return\s+(.+)$/);
-  return py ? py[1].trim() : null;
+  return py ? stripLineComment(py[1]).trim() : null;
+}
+
+/** Drop triple-quoted docstrings so a docstring is not mistaken for the body. */
+function stripDocstrings(text: string): string {
+  return text.replace(/"""[\s\S]*?"""|'''[\s\S]*?'''/g, "");
+}
+
+/** Strip a trailing `# ...` comment, ignoring `#` inside a string literal. */
+function stripLineComment(line: string): string {
+  let quote = "";
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (quote) { if (c === quote) quote = ""; continue; }
+    if (c === '"' || c === "'") { quote = c; continue; }
+    if (c === "#") return line.slice(0, i);
+  }
+  return line;
 }
 
 function singleReturnExpr(fn: Fn, src: string): string | null {
-  const body = src.split("\n").slice(fn.start, fn.end) // skip def/decorator line(s)
+  const raw = src.split("\n").slice(fn.start, fn.end).join("\n"); // skip def/decorator line(s)
+  const body = stripDocstrings(raw).split("\n")
     .map((l) => l.trim()).filter((l) => l && !l.startsWith("#") && !l.startsWith('"') && !l.startsWith("'") && !l.startsWith("@"));
-  if (body.length === 1 && body[0].startsWith("return ")) return body[0].slice("return ".length).trim();
+  if (body.length === 1 && body[0].startsWith("return ")) return stripLineComment(body[0].slice("return ".length)).trim();
   if (!body.length) return singleLineReturnExpr(fn, src);
   return null;
 }
@@ -879,17 +960,23 @@ function callParams(defLine: string): Set<string> {
       .map((p) => p.trim().split(/[:=\s]/)[0]).filter((p) => /^[A-Za-z_]\w*$/.test(p) && p !== "self" && p !== "cls"));
 }
 
-function isForwardingCall(expr: string, fn: Fn, src: string, projectNames: Set<string>): boolean {
+/** A bare parameter, or `k=p` / `*p` / `**p` for a parameter p; anything
+ *  transformed (`x * 2 + 1`, `x.strip()`) or literal (`99`) fails. */
+function forwardsParam(arg: string, params: Set<string>): boolean {
+  const m = arg.match(/^(?:\*\*|\*|[A-Za-z_]\w*\s*=\s*)?([A-Za-z_]\w*)$/);
+  return !!m && params.has(m[1]);
+}
+
+function isForwardingCall(expr: string, params: Set<string>, projectNames: Set<string>): boolean {
   const call = expr.match(/^([A-Za-z_][\w.]*)\((.*)\)$/);
   if (!call) return false;
   if (!projectNames.has(call[1].split(".").pop()!)) return false; // external call -> keep
-  // forwarding a parameter is required (not just constants)
-  const params = callParams(src.split("\n")[fn.start - 1] ?? "");
-  return call[2].split(",").map((a) => a.trim().split(/[^\w]/)[0]).some((a) => params.has(a));
+  if (!call[2].trim()) return false; // a forwarding call passes arguments
+  return call[2].split(",").every((a) => forwardsParam(a.trim(), params));
 }
 
-function isBareName(expr: string): boolean {
-  return /^[A-Za-z_]\w*$/.test(expr);
+function isBareName(expr: string, params: Set<string>): boolean {
+  return /^[A-Za-z_]\w*$/.test(expr) && params.has(expr);
 }
 
 function wrapperFinding(fn: Fn): any {
@@ -936,10 +1023,16 @@ function commitLabel(id: string): string {
   return id.slice(0, 12).toLowerCase();
 }
 
+/** A commit-ish must not start with '-' (option injection). */
+function checkCommitArg(commit: string): string {
+  if (commit.startsWith("-")) throw new Error(`invalid commit ${commit}: a commit must not start with '-'`);
+  return commit;
+}
+
 /** Stage a commit's post-image files to temp (mirror layout). */
 async function stageCommitScope(opts: ScopeOpts, includeTests: boolean, prog?: Progress & { signal?: AbortSignal }) {
   prog?.stage(`resolving ${commitLabel(opts.commit!)}`, 1, 5); prog?.checkCancelled();
-  const commit = opts.commit!;
+  const commit = checkCommitArg(opts.commit!);
   const gitRoot = await gitRootFor(opts.cwd, commit, prog?.signal);
   if (!gitRoot)
     throw new Error(`commit ${commit.slice(0, 12)} not found in a git repository at or above ${opts.cwd} ` +
@@ -964,6 +1057,7 @@ async function gitRootAt(dir: string, signal?: AbortSignal): Promise<string | nu
 
 async function gitHasCommit(root: string, commit: string, signal?: AbortSignal): Promise<boolean> {
   try {
+    checkCommitArg(commit);
     await run("git", ["cat-file", "-e", `${commit}^{commit}`], { cwd: root, timeout: 120000, signal });
     return true;
   } catch {
@@ -987,8 +1081,8 @@ async function gitParents(root: string, commit: string, signal?: AbortSignal): P
 async function gitChangedFiles(root: string, commit: string, signal?: AbortSignal, parents?: string[]): Promise<string[]> {
   const ps = parents ?? (await gitParents(root, commit, signal));
   const args = ps.length
-    ? ["diff-tree", "--no-commit-id", "--name-only", "-r", "-z", ps[0], commit]
-    : ["diff-tree", "--no-commit-id", "--name-only", "-r", "-z", "--root", commit];
+    ? ["diff-tree", "--no-commit-id", "--name-only", "-r", "-z", ps[0], commit, "--"]
+    : ["diff-tree", "--no-commit-id", "--name-only", "-r", "-z", "--root", commit, "--"];
   const { stdout } = await run("git", args, { cwd: root, signal });
   return stdout.split("\0").filter(Boolean);
 }
@@ -1511,9 +1605,7 @@ export function topFiles(base: string, funcs: Fn[], slocByFile: Map<string, Set<
     .slice(0, topN);
 }
 
-function topEroded(cwd: string, funcs: Fn[], topN: number): any[] {
-  let base = cwd;
-  try { base = realpathSync(cwd); } catch {}
+function topEroded(base: string, funcs: Fn[], topN: number): any[] {
   return [...funcs].sort((a, b) => (b.sloc > 0 ? fnMass(b) : 0) - (a.sloc > 0 ? fnMass(a) : 0))
     .slice(0, topN).map((f) => ({ file: relative(base, f.file), name: f.name,
       line: f.start, cc: f.cc, cog: f.cog, sloc: f.sloc,
@@ -1604,9 +1696,13 @@ function remeasureTarget(opts: any): { params: any; target: string } {
   return { params: { path: opts.path }, target: quotePath(String(opts.path)) };
 }
 
-/** The test command may hold spaces and one kind of quote (splitArgs has no escapes). */
+/** Quote a value so splitArgs reads it back unchanged. A value with a space or
+ *  a quote is wrapped; a value holding both quote kinds is double-quoted with
+ *  backslash escapes. */
 function quoteArg(v: string): string {
-  return /[\s"']/.test(v) ? (v.includes('"') ? `'${v}'` : `"${v}"`) : v;
+  if (!/[\s"']/.test(v)) return v;
+  if (v.includes('"') && !v.includes("'")) return `'${v}'`;
+  return `"${v.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
 
 /** Mutation params that repeat the run; defaults (factor 10, one worker) are left out. */
@@ -1831,12 +1927,7 @@ export function referenceBlockColored(report: any, theme: any, jsonPath?: string
   return [...counts, ...referenceRows(report, jsonPath)].join("\n");
 }
 
-/** A coverage_failure reason that is a machine code, not a sentence. */
-function isCoverageFailureCode(reason: unknown): boolean {
-  return typeof reason === "string" && /^[a-z][a-z0-9_]*$/.test(reason);
-}
-
-/** Coverage lines for the result text: the run/reuse line, then any failure with its last log lines. */
+/** Coverage lines for the result text: the run line, then any failure with its last log lines. */
 export function coverageTextLines(report: any): string[] {
   const out: string[] = [];
   const r = report.coverage_run;
@@ -1845,11 +1936,8 @@ export function coverageTextLines(report: any): string[] {
   }
   const f = report.coverage_failure;
   if (f) {
-    // A code-valued reason is not printed bare: the CRAP na reason already
-    // carries the full wording, and the JSON keeps the code as is.
     const lines = (f.last_lines ?? []).map((l: string) => `  ${l}`);
-    if (!isCoverageFailureCode(f.reason)) lines.unshift(f.reason);
-    if (lines.length) out.push(lines.join("\n"));
+    out.push([f.reason, ...lines].join("\n"));
   }
   return out;
 }
@@ -1894,7 +1982,13 @@ function coverageScopeSlug(opts: any): string {
 
 export function coverageOutPath(slug: string, now: Date = new Date()): string {
   const ts = now.toISOString().replace(/[:.]/g, "-").replace("T", "_").slice(0, 19);
-  return join(jsonDir(), `cov-${slug}-${ts}-${process.pid}.lcov`);
+  const base = `cov-${slug}`;
+  // Check the log path too: runCoverageProcess opens it with 'wx'.
+  for (let n = 0; ; n++) {
+    const stem = n ? `${base}-${n}-${ts}-${process.pid}` : `${base}-${ts}-${process.pid}`;
+    const p = join(jsonDir(), `${stem}.lcov`);
+    if (!existsSync(p) && !existsSync(`${p}.log`)) return p;
+  }
 }
 
 type CoverageRunResult = { exit: number | null; signal?: string | null; seconds: number; started: number;
@@ -1905,6 +1999,7 @@ const KILL_GRACE_MS = 3000;
 /** Signal a child's whole process group first, then the child itself (a stub
  *  that execs or ignores the group signal must still die). */
 function signalGroup(child: any, sig: string): void {
+  if (!child?.pid) return;
   try { process.kill(-child.pid, sig as any); } catch {}
   try { child.kill(sig as any); } catch {}
 }
@@ -1912,6 +2007,7 @@ function signalGroup(child: any, sig: string): void {
 /** Call done once no member of the child's group is left, or after a bounded
  *  wait (the pending SIGKILL is due within the grace; the hard stop follows). */
 function whenGroupGone(child: any, done: () => void): void {
+  if (!child?.pid) { done(); return; }
   const hardStop = Date.now() + KILL_GRACE_MS + 2000;
   const poll = setInterval(() => {
     let alive = true;
@@ -1922,20 +2018,22 @@ function whenGroupGone(child: any, done: () => void): void {
   }, 100);
 }
 
-const startCoverageChild = (argv: string[] | null, shellCmd: string | null, cwd: string, env: any) =>
-  argv ? spawn(argv[0], argv.slice(1), { cwd, detached: true, env })
-       : spawn("sh", ["-c", shellCmd!], { cwd, detached: true, env });
+const startCoverageChild = (shellCmd: string, cwd: string, env: any) =>
+  spawn("sh", ["-c", shellCmd], { cwd, detached: true, env });
 
-/** Run a coverage command (argv, or a shell string) writing its log file. On
- *  timeout/abort the whole process group gets SIGTERM, then SIGKILL after the
- *  grace even when the direct child already exited; the result is returned only
- *  once no group member is left (or shortly after the SIGKILL). */
-async function runCoverageProcess(argv: string[] | null, shellCmd: string | null, cwd: string,
+/** Run a coverage shell command writing its log file. On timeout/abort the whole
+ *  process group gets SIGTERM, then SIGKILL after the grace even when the direct
+ *  child already exited; the result is returned only once no group member is
+ *  left (or shortly after the SIGKILL). */
+async function runCoverageProcess(shellCmd: string, cwd: string,
     timeoutMs: number, signal: AbortSignal | undefined, logPath: string, env: any): Promise<CoverageRunResult> {
   return new Promise((resolveP) => {
     const start = Date.now();
     let tail = "";
-    const logStream = createWriteStream(logPath, { flags: "w", mode: 0o600 });
+    let logError = "";
+    // 'wx' fails on a pre-planted file or symlink instead of following it; the
+    // unique names from coverageOutPath make a collision impossible.
+    const logStream = createWriteStream(logPath, { flags: "wx", mode: 0o600 });
     const push = (d: string) => { tail = (tail + d).slice(-8192); logStream.write(d); };
     let child: any;
     let done = false;
@@ -1943,7 +2041,8 @@ async function runCoverageProcess(argv: string[] | null, shellCmd: string | null
     let aborted = false;
     let killTimer: any;
     const result = (extra: Partial<CoverageRunResult>): CoverageRunResult =>
-      ({ exit: null, seconds: (Date.now() - start) / 1000, started: start, timedOut, aborted, tail, ...extra });
+      ({ exit: null, seconds: (Date.now() - start) / 1000, started: start, timedOut, aborted, tail,
+        ...(logError ? { spawnError: logError } : {}), ...extra });
     const finish = (r: CoverageRunResult) => {
       if (done) return;
       done = true;
@@ -1961,8 +2060,14 @@ async function runCoverageProcess(argv: string[] | null, shellCmd: string | null
     const onAbort = () => { aborted = true; terminate(); };
     const timer = setTimeout(() => { timedOut = true; terminate(); }, timeoutMs);
     signal?.addEventListener("abort", onAbort, { once: true });
+    // A write error (bad path, full disk) must fail the run, not crash Node.
+    logStream.on("error", (e: any) => {
+      if (done) return;
+      logError = `log write failed: ${String(e?.message ?? e)}`;
+      terminate();
+    });
     try {
-      child = startCoverageChild(argv, shellCmd, cwd, env);
+      child = startCoverageChild(shellCmd, cwd, env);
     } catch (e: any) {
       finish(result({ spawnError: String(e?.message ?? e) }));
       return;
@@ -1971,7 +2076,8 @@ async function runCoverageProcess(argv: string[] | null, shellCmd: string | null
     child.stdout.on("data", (d: any) => push(String(d)));
     child.stderr.on("data", (d: any) => push(String(d)));
     child.on("error", (e: any) => finish(result({ spawnError: String(e?.message ?? e) })));
-    child.on("exit", (code: number | null, sig: string | null) => {
+    // 'close' (not 'exit') so stdout/stderr are fully flushed before tail is read.
+    child.on("close", (code: number | null, sig: string | null) => {
       const r = result({ exit: code, signal: sig });
       if (timedOut || aborted) whenGroupGone(child, () => finish(r)); else finish(r);
     });
@@ -1989,6 +2095,11 @@ function lastLogLines(tail: string, n: number): string[] {
   return tail.split("\n").map((l) => l.trim()).filter(Boolean).slice(-n);
 }
 
+/** Last n non-empty lines of a log file, or [] when it cannot be read. */
+function lastLinesOfFile(path: string, n: number): string[] {
+  try { return lastLogLines(readFileSync(path, "utf8"), n); } catch { return []; }
+}
+
 type CoverageAcquired = { extraResolved: string[]; coverageRun?: any; coverageNaReason?: string; coverageFailure?: any };
 type CoverageRunInfo = { cmd: string; out: string; log: string; mode: string; timeoutS: number };
 
@@ -1997,9 +2108,9 @@ function endedText(run: CoverageRunResult): string {
   return run.exit === null && run.signal ? `killed by signal ${run.signal}` : `exited ${run.exit}`;
 }
 
-/** Turn one finished coverage run into its outcome: success (marker written),
- *  or a failure: a compact na reason plus a structured record (exit, signal,
- *  log, last 5 log lines) so the JSON tells a failed run from no run. */
+/** Turn one finished coverage run into its outcome: success, or a failure: a
+ *  compact na reason plus a structured record (exit, signal, log, last 5 log
+ *  lines) so the JSON tells a failed run from no run. */
 function finishCoverageRun(run: CoverageRunResult, info: CoverageRunInfo): CoverageAcquired {
   const { cmd, out, log, mode, timeoutS } = info;
   const fail = (reason: string): CoverageAcquired => ({ extraResolved: [], coverageNaReason: reason,
@@ -2021,16 +2132,21 @@ async function confirmAndRun(c: CoverageCtx, info: Omit<CoverageRunInfo, "out" |
     shellCmd: string | null, cwd: string, env: any): Promise<CoverageAcquired> {
   if (c.confirm && !(await c.confirm(shown)))
     return { extraResolved: [], coverageNaReason: "coverage run declined" };
-  const run = await runCoverageProcess(null, shellCmd, cwd, c.timeoutS * 1000, c.prog?.signal, c.log, env);
+  const run = await runCoverageProcess(shellCmd, cwd, c.timeoutS * 1000, c.prog?.signal, c.log, env);
   if (run.aborted) throw new Error("slop cancelled");
   return finishCoverageRun(run, { ...info, out: c.out, log: c.log, timeoutS: c.timeoutS });
 }
 
-/** --coverage-command: always runs (the escape hatch that forces a rerun). */
+/** --coverage-command: always runs. */
 async function runCoverageCommand(c: CoverageCtx): Promise<CoverageAcquired> {
   const displayCmd = `sh -c ${c.opts.coverageCommand}`;
   return confirmAndRun(c, { cmd: displayCmd, mode: "command" }, `${displayCmd}\nSLOP_COVERAGE_OUT=${c.out}`,
     c.opts.coverageCommand, c.scopeDir, { ...process.env, SLOP_COVERAGE_OUT: c.out });
+}
+
+/** A path that names a file is measured from its directory (never ENOTDIR). */
+function fileToDir(raw: string): string {
+  try { return statSync(raw).isFile() ? dirname(raw) : raw; } catch { return raw; }
 }
 
 /** The scope directory a coverage run works from (a file scope uses its directory). */
@@ -2038,7 +2154,7 @@ function coverageScopeDir(opts: any): string {
   const raw = opts.mode === "path"
     ? resolve(opts.cwd, expandHome(opts.path ?? "."))
     : resolve(opts.cwd, expandHome((opts.files ?? [])[0] ?? "."));
-  try { return statSync(raw).isFile() ? dirname(raw) : raw; } catch { return raw; }
+  return fileToDir(raw);
 }
 
 /** Produce coverage for this run: run, or decline. Coverage problems come
@@ -2047,9 +2163,19 @@ function coverageScopeDir(opts: any): string {
 async function acquireCoverage(opts: any, scopeFiles: string[], prog?: Progress & { signal?: AbortSignal },
     confirm?: (cmd: string) => Promise<boolean>): Promise<CoverageAcquired> {
   if (opts.coverageCommand === undefined) return { extraResolved: [] };
-  ensureJsonDir();
   const out = coverageOutPath(coverageScopeSlug(opts));
-  const ctx: CoverageCtx = { opts, scopeFiles, scopeDir: coverageScopeDir(opts), out, log: `${out}.log`,
+  const log = `${out}.log`;
+  const cmd = `sh -c ${opts.coverageCommand}`;
+  try {
+    ensureJsonDir();
+  } catch (e) {
+    // A non-private or unwritable report dir must not abort the measurement:
+    // it becomes a visible CRAP na reason like any other coverage failure.
+    const reason = `coverage run failed: cannot use the report directory: ${String((e as Error)?.message ?? e).slice(0, 200)}`;
+    return { extraResolved: [], coverageNaReason: reason,
+      coverageFailure: { reason, mode: "command", command: cmd, out, log, seconds: 0, exit: null, signal: null, last_lines: [] } };
+  }
+  const ctx: CoverageCtx = { opts, scopeFiles, scopeDir: coverageScopeDir(opts), out, log,
     timeoutS: opts.coverageTimeout ?? DEFAULT_COVERAGE_TIMEOUT_S, prog, confirm };
   return runCoverageCommand(ctx);
 }
@@ -2068,7 +2194,8 @@ async function analyzeWithCoverage(opts: any, scope: { files: string[]; scopeNot
     if (!unmatched) throw e;
     const reason = `coverage run produced no matching files (log: ${cov.coverageRun?.log ?? ""})`;
     const result = await analyzeAndScore({ ...opts, coverageNaReason: reason }, { ...scope, coverageResolved }, prog);
-    result.report.coverage_failure = { ...cov.coverageRun, reason, signal: null, last_lines: [] };
+    result.report.coverage_failure = { ...cov.coverageRun, reason, signal: null,
+      last_lines: lastLinesOfFile(cov.coverageRun?.log ?? "", 5) };
     return result;
   }
 }
@@ -2109,7 +2236,7 @@ export async function measure(opts: {
     const { files, skipped } = splitGenerated(resolved, opts.mode === "files");
     const cov = await acquireCoverage(opts, files, prog, confirm);
     const result = await analyzeWithCoverage(opts, { files, scopeNote, base, skipped }, coverageResolved, cov, prog);
-    if (cov.coverageRun) result.report.coverage_run = cov.coverageRun;
+    if (cov.coverageRun && !result.report.coverage_failure) result.report.coverage_run = cov.coverageRun;
     if (cov.coverageFailure && !result.report.coverage_failure) result.report.coverage_failure = cov.coverageFailure;
     cleanup();
     return result;
@@ -2415,7 +2542,8 @@ function mutUncoveredFns(opts: any, funcs: Fn[]): Fn[] {
 async function runMutation(opts: any, scopeNote: Record<string, unknown>, displayBase: string, A: Analysis,
     funcs: Fn[], notChecked: number, prog?: Progress & { signal?: AbortSignal }): Promise<{ line: any; candidates: any[]; forms: any[]; survivors: any[] }> {
   if (!opts.mutate) return mutNa(`mutation not requested: ${MUT_HOWTO}`);
-  const root = opts.mode === "path" ? resolve(opts.cwd, expandHome(opts.path ?? ".")) : resolve(opts.cwd);
+  const rawRoot = opts.mode === "path" ? resolve(opts.cwd, expandHome(opts.path ?? ".")) : resolve(opts.cwd);
+  const root = fileToDir(rawRoot);
   const rootReal = realDir(root);
   if (!A.files.some((f) => PY_EXT.has(extOf(f.file)))) return mutNa("no Python files measured");
   const sites = mutSitesInScope(opts, A, root, rootReal);
@@ -2426,14 +2554,18 @@ async function runMutation(opts: any, scopeNote: Record<string, unknown>, displa
   const note = scopeNoteFor(opts, scopeNote);
   const uncFns = mutUncoveredFns(opts, funcs);
   const forms = mutForms(sites, ran.outcomes, uncFns, funcs, displayBase);
-  const uncRows = uncFns.map((f) => {
+  const uncRows = uncFns.flatMap((f) => {
     const d = (f as any).coverage_detail;
     const e = forms.find((x) => x.file === relative(displayBase, resolve(f.file)) && x.function === f.qualified);
+    const uncovered = e?.uncovered ?? 0;
+    // A BRDA-only shortfall with every site run is not an uncovered-site story.
+    if (d?.kind === "brda" && !uncovered) return [];
     // A file absent from the report is counted as uncovered, so every SLOC
     // line there is uncovered; a file in the report counts listed lines.
     const absent = !!d?.absent;
-    return mutUncoveredCandidate(f, displayBase, absent ? f.sloc : (d ? d.total - d.hit : 0),
-      absent ? f.sloc : (d ? d.total : 0), e.uncovered, note, absent ? "SLOC lines" : "listed executable lines");
+    const unit = absent ? "SLOC lines" : d?.kind === "brda" ? "BRDA branches" : "listed executable lines";
+    return [mutUncoveredCandidate(f, displayBase, absent ? f.sloc : (d ? d.total - d.hit : 0),
+      absent ? f.sloc : (d ? d.total : 0), uncovered, note, unit)];
   });
   const survRows = ran.outcomes.filter((o) => !o.killed).map((o) => o.site)
     .sort((a, b) => cmpCodepoint(a.file, b.file) || a.line - b.line || a.col - b.col || cmpCodepoint(a.op, b.op));
@@ -2461,7 +2593,7 @@ async function analyzeAndScore(opts: { cwd: string; topN?: number; mutate?: bool
 
   // --- ast-grep (Python only) ---
   const { severities, thresholds, ids, messages } = loadRuleData();
-  const pyFiles = files.filter((f) => PY_EXT.has(f.slice(f.lastIndexOf("."))));
+  const pyFiles = files.filter((f) => PY_EXT.has(extOf(f)));
   prog?.stage(`ast-grep rules over ${pyFiles.length} Python files`, 4, 5); prog?.checkCancelled();
   const rulesFile = combinedRulesFile();
   let hits: any[];
@@ -2505,7 +2637,7 @@ async function analyzeAndScore(opts: { cwd: string; topN?: number; mutate?: bool
   const topN = opts.topN ?? DEFAULT_TOP_N;
   const notChecked = A.files.filter((f) => !PY_EXT.has(extOf(f.file))).length;
   // coverageGiven is the EFFECTIVE coverage passed to the analyzer (explicit
-  // files plus a run/reuse/command file), not just --coverage: a run that
+  // files plus a run/command file), not just --coverage: a run that
   // supplied the file must read above/within, never na.
   const reference = buildReference(opts, scopeNote, displayBase, funcs, notChecked,
     { pairs: A.dup_pairs, units: A.dup_units, truncated: A.dup_truncated,
@@ -2558,6 +2690,18 @@ async function analyzeAndScore(opts: { cwd: string; topN?: number; mutate?: bool
     analyzerErrors: A.errors, warnings };
 }
 
+/** One-line summary of a measure_slop call for the tool-call row. */
+function callSummary(args: any): string {
+  if (args.commit) return `commit ${String(args.commit).slice(0, 12)}`;
+  if (args.files?.length) {
+    const n = args.files.length;
+    return n === 1 ? `files ${basename(args.files[0])}` : `files ${n} files`;
+  }
+  if (args.path) return `path ${args.path}`;
+  if (args.target) return args.mode ? `${args.mode} ${args.target}` : String(args.target);
+  return "";
+}
+
 const measureSlopTool: any = {
     name: "measure_slop",
     label: "Measure slop",
@@ -2586,11 +2730,10 @@ const measureSlopTool: any = {
       return runToolCall(params, ctx, signal, onUpdate);
     },
     renderCall(args, theme, _context) {
-      let text = theme.fg("toolTitle", theme.bold("slop "));
-      text += theme.fg("accent", String((args as any).commit ?? args.mode ?? "commit"));
-      const scope = (args.files as string[] | undefined)?.length ? `${(args.files as string[]).length} files`
-        : (args.path as string | undefined) ?? "";
-      if (scope) text += theme.fg("dim", ` ${scope}`);
+      const detail = callSummary(args ?? {});
+      const text = detail
+        ? theme.fg("toolTitle", theme.bold("slop ")) + theme.fg("accent", detail)
+        : theme.fg("toolTitle", theme.bold("slop"));
       return new Text(text, 0, 0);
     },
     renderResult(result, { expanded, isPartial }, theme, _context) {
@@ -2651,10 +2794,21 @@ function takeValue(parts: string[], i: number): string | undefined {
 /** A commit hash: 7-40 hex characters. */
 const isCommitHash = (tok: string) => /^[0-9a-f]{7,40}$/i.test(tok);
 
-/** Split /slop arguments on whitespace; '…' and "…" group a path with spaces. */
+/** Split /slop arguments on whitespace; '…' and "…" group a path with spaces.
+ *  A backslash escapes the next character outside quotes and inside "…"; a
+ *  single-quoted span is literal. */
 export function splitArgs(args: string): string[] {
   const out: string[] = [];
-  for (const m of args.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)) out.push(m[1] ?? m[2] ?? m[3]);
+  let cur = "", quote = "", started = false;
+  for (let i = 0; i < args.length; i++) {
+    const c = args[i];
+    if (c === "\\" && quote !== "'" && i + 1 < args.length) { cur += args[++i]; started = true; continue; }
+    if (quote) { if (c === quote) quote = ""; else cur += c; continue; }
+    if (c === '"' || c === "'") { quote = c; started = true; continue; }
+    if (/\s/.test(c)) { if (started) { out.push(cur); cur = ""; started = false; } continue; }
+    cur += c; started = true;
+  }
+  if (started) out.push(cur);
   return out;
 }
 
@@ -2663,6 +2817,7 @@ type TargetKind = "commit" | "dir" | "file";
 /** Classify one bare argument: a commit hash, an existing dir = path scope,
  *  an existing file = files scope. Anything else names the supported targets. */
 export function classifyTarget(tok: string, cwd: string): { kind: TargetKind; value: string } {
+  requireTarget(tok, "target");
   const resolved = resolve(cwd, expandHome(tok));
   if (existsSync(resolved))
     return { kind: statSync(resolved).isDirectory() ? "dir" : "file", value: resolved };
@@ -2814,7 +2969,10 @@ async function askTarget(ctx: any): Promise<string | undefined> {
   const pick = TARGET_PICKS.find((p) => p.label === choice);
   if (!pick) return undefined;
   const value = String((await ctx.ui.input(pick.label, pick.hint)) ?? "").trim();
-  return value ? pick.prefix + value : undefined;
+  if (!value) return undefined;
+  // A directory path with spaces must survive `${target} ${args}` parsing.
+  const picked = pick.label === "A directory" ? quotePath(value) : value;
+  return pick.prefix + picked;
 }
 
 /** Parse, keeping usage errors in our own voice instead of pi's "Extension error". */
@@ -2868,6 +3026,9 @@ function failureResult(e: unknown): { content: { type: "text"; text: string }[];
 export function toolScope(params: any, cwd: string): any {
   const allowed = new Set(["target", "path", "files", "commit", "mode", "includeTests", "topN", "toFile", "coverage", "coverageCommand", "coverageTimeout", "mutate", "testCommand", "timeoutFactor", "maxWorkers", "lines"]);
   for (const key of Object.keys(params ?? {})) if (!allowed.has(key)) throw new Error(`unsupported parameter "${key}": slop measures ${SUPPORTED_KINDS}`);
+  for (const key of ["target", "path", "commit"])
+    if (params[key] !== undefined) requireTarget(params[key], key);
+  if (Array.isArray(params.files)) for (const f of params.files) requireTarget(f, "file path");
   if (params.topN !== undefined && !(Number.isInteger(params.topN) && params.topN > 0))
     throw new Error(`topN must be a positive integer (got ${params.topN})`);
   if (params.timeoutFactor !== undefined && !(Number.isInteger(params.timeoutFactor) && params.timeoutFactor > 0))
@@ -2891,6 +3052,7 @@ export function toolScope(params: any, cwd: string): any {
 
 /** `target` read as `mode` says, or auto-classified. */
 function targetScope(target: string, mode: string | undefined, cwd: string): any {
+  requireTarget(target, "target");
   if (mode === "path") return { mode: "path", path: target };
   if (mode === "files") return { mode: "files", files: [target] };
   if (mode === "commit") return { mode: "commit", commit: target };
@@ -2909,9 +3071,9 @@ function sourceScope(params: any, source: string | undefined): any {
   const kind = SOURCE_MODE[source];
   if (params.mode && params.mode !== kind)
     throw new Error(`mode ${params.mode} does not match ${source} (mode ${kind})`);
-  if (source === "path") return { mode: "path", path: params.path };
-  if (source === "files") return { mode: "files", files: params.files };
-  if (source === "commit") return { mode: "commit", commit: params.commit };
+  if (source === "path") return { mode: "path", path: requireTarget(params.path, "path") };
+  if (source === "files") return { mode: "files", files: (params.files ?? []).map((f: any) => requireTarget(f, "file path")) };
+  if (source === "commit") return { mode: "commit", commit: requireTarget(params.commit, "commit") };
   return {};
 }
 
@@ -2922,7 +3084,7 @@ async function runToolCall(params: any, ctx: any, signal: AbortSignal | undefine
     widget(["slop 0/5 · starting"]);
     const { report } = await measure(toolScope(params, ctx.cwd), prog);
     widget([verdictLineColored(report, (ctx.ui as any)?.theme)]); // persistent verdict above the input box
-    const { lines, report_path, json_path, json_error } = await deliverReport(report, ctx.cwd, params, signal);
+    const { lines, report_path, json_path, json_error } = await deliverReport(report, ctx.cwd, params);
     const text = [verdictLine(report), ...lines, detailBlock(report, ctx.cwd), referenceBlock(report, json_path),
       ...coverageTextLines(report),
       jsonLine(json_path, json_error), ...(json_path ? [jsonHint(json_path)] : [])].join("\n");
@@ -2972,7 +3134,7 @@ async function runSlopCommand(o: CommandOpts, ctx: any): Promise<void> {
       includeTests: o.includeTests, topN: o.topN, coverage: o.coverage,
       coverageCommand: o.coverageCommand, coverageTimeout: o.coverageTimeout,
       mutate: o.mutate, testCommand: o.testCommand, timeoutFactor: o.timeoutFactor, maxWorkers: o.maxWorkers, lines: o.lines }, prog, confirm);
-    const { lines, json_path, json_error } = await deliverReport(report, ctx.cwd, o, ctx.signal ?? undefined);
+    const { lines, json_path, json_error } = await deliverReport(report, ctx.cwd, o);
     const line = verdictLineColored(report, (ctx.ui as any)?.theme);
     widget([line]); // persistent verdict above the input box
     emit(ctx, [line, ...lines, detailBlock(report, ctx.cwd), referenceBlockColored(report, (ctx.ui as any)?.theme, json_path),

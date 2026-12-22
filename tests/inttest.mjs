@@ -55,6 +55,18 @@ ok("tool topN", res.details.top_files.length === 3, String(res.details.top_files
 // 6. renderers
 ok("renderCall ok", typeof calls.tool.renderCall({ target: "1b6c9b14" }, theme, {}).text === "string");
 ok("renderResult ok", /SLOP/.test(calls.tool.renderResult({ details: res.details }, { expanded: true, isPartial: false }, theme, {}).text));
+// renderCall names every call shape and never invents a commit.
+{
+  const rc = (args) => calls.tool.renderCall(args, theme, {}).text;
+  ok("renderCall commit (short hash)", rc({ commit: "1b6c9b14abcdef99" }) === "slop commit 1b6c9b14abcd", rc({ commit: "1b6c9b14abcdef99" }));
+  ok("renderCall one file names it", rc({ files: ["/a/b/one.py"] }) === "slop files one.py", rc({ files: ["/a/b/one.py"] }));
+  ok("renderCall many files counts them", rc({ files: ["/a/b/one.py", "/a/b/two.py"] }) === "slop files 2 files", rc({ files: ["/a/b/one.py", "/a/b/two.py"] }));
+  ok("renderCall path", rc({ path: "/a/b" }) === "slop path /a/b", rc({ path: "/a/b" }));
+  ok("renderCall target with mode", rc({ target: "src", mode: "path" }) === "slop path src", rc({ target: "src", mode: "path" }));
+  ok("renderCall bare target", rc({ target: "1b6c9b14" }) === "slop 1b6c9b14", rc({ target: "1b6c9b14" }));
+  ok("renderCall empty args", rc({}) === "slop", JSON.stringify(rc({})));
+  ok("renderCall never invents a commit", !/slop commit/.test(rc({ files: ["x.py"] }) + rc({ path: "p" }) + rc({ target: "t" }) + rc({})));
+}
 
 // 7. cleanup
 // The per-user report dir (jsonDirName) is meant to stay; staging/mutation dirs must not.

@@ -41,7 +41,7 @@ if [ -z "${SLOP_BUNDLE:-}" ]; then
 fi
 export SLOP_BUNDLE SLOP_ANALYZER_DIR="$PKG/extensions/slop" NODE_PATH="$PKG/node_modules"
 if [ $# -gt 0 ]; then suites="$*"; else
-  suites="clitest dirtest nativetest gentest baretest inttest edgetest crapptest duptest muttest jsonfiletest standalonetest fnverify regress"
+  suites="clitest dirtest nativetest gentest baretest inttest edgetest covcmdtest crapptest duptest muttest jsonfiletest standalonetest fnverify regress"
 fi
 fails=0
 for t in $suites; do

@@ -1,5 +1,5 @@
-import { FIX, SCRATCH } from "./_env.mjs";
-import { readdirSync } from "node:fs";
+import { FIX, SCRATCH, scratchDir } from "./_env.mjs";
+import { readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { mod } from "./_env.mjs";
 const { measure } = mod;
@@ -32,5 +32,55 @@ ok("tmp rules cleaned", after === before, `${before}->${after}`);
 // threshold: min_file_count=2 rule firing once is filtered (for-range-len has none; use defensive heavy rule absent -> check info filtered)
 r = await measure({ cwd: FIX + "", mode: "files", files: [FIX + "/god.py"] });
 ok("god still erosion 1", r.report.erosion === 1);
+// trivial-wrapper negatives: literals, module globals, transformed/extra
+// arguments, and calls to non-Python names are not wrappers; a docstring and a
+// trailing comment must not hide a real bare-parameter wrapper.
+{
+  const d = scratchDir("fnw-");
+  writeFileSync(`${d}/w.py`, [
+    "GLOBAL = 1",
+    "",
+    "def helper(a, b):",
+    "    return a + b",
+    "",
+    "def f_true(x):",
+    "    return True",
+    "",
+    "def f_false(x):",
+    "    return False",
+    "",
+    "def f_none(x):",
+    "    return None",
+    "",
+    "def f_global(x):",
+    "    return GLOBAL",
+    "",
+    "def f_transform(x):",
+    "    return helper(x * 2 + 1, 99)",
+    "",
+    "def f_extra(x):",
+    "    return helper(x, 99)",
+    "",
+    "def f_doc(x):",
+    '    """doc',
+    '    more"""',
+    "    return x  # pass through",
+    "",
+    "def f_forward(x, y):",
+    "    return helper(x, y)",
+    "",
+  ].join("\n"));
+  const w = await measure({ cwd: d, mode: "files", files: [`${d}/w.py`] });
+  ok("wrapper negatives are not wrappers; docstring+comment wrapper is",
+     w.report.structural_rule_findings === 2, JSON.stringify(w.report.structural_rule_findings));
+}
+{
+  const d = scratchDir("fnw2-");
+  writeFileSync(`${d}/collide.py`, "def call_it(x):\n    return ts_helper(x)\n");
+  writeFileSync(`${d}/helper.ts`, "export function ts_helper(a: number): number {\n  return a;\n}\n");
+  const w = await measure({ cwd: d, mode: "files", files: [`${d}/collide.py`, `${d}/helper.ts`] });
+  ok("wrapper names come from Python only", w.report.structural_rule_findings === 0,
+     JSON.stringify(w.report.structural_rule_findings));
+}
 console.log(`done ${pass} pass ${fail} fail`);
 if (fail) process.exit(1);
