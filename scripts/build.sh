@@ -13,7 +13,7 @@ if [ -x ./node_modules/.bin/esbuild ]; then
 else
   ESBUILD=(npx -y -p esbuild@0.25.12 esbuild)
 fi
-npm_config_loglevel=error "${ESBUILD[@]}" extensions/slop/analyze_generic.mjs \
+npm_config_loglevel=error "${ESBUILD[@]}" extensions/pi-slop-check/analyze_generic.mjs \
   --bundle --platform=node --format=esm --target=node16 --log-level=warning \
   --banner:js="// ${TAG} by scripts/build.sh from analyze_generic.mjs; do not edit.
 import { createRequire as __slopCreateRequire } from 'node:module';
@@ -22,4 +22,4 @@ import { dirname as __slopDirname } from 'node:path';
 const require = __slopCreateRequire(import.meta.url);
 const __filename = __slopFileURLToPath(import.meta.url);
 const __dirname = __slopDirname(__filename);" \
-  --outfile=extensions/slop/analyze_generic.bundle.mjs
+  --outfile=extensions/pi-slop-check/analyze_generic.bundle.mjs

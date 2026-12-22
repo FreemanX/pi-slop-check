@@ -1,5 +1,5 @@
 /**
- * Slop extension — self-contained SlopCodeBench verbosity+erosion.
+ * pi-slop-check extension — self-contained SlopCodeBench verbosity+erosion.
  *
  * Measures verbosity + erosion with python3 3.9+ stdlib + node + npx ast-grep.
  * No package installs at runtime.
@@ -57,7 +57,7 @@ function pythonInterpreter(): string {
 }
 
 const RULES_DIR = join(EXT_DIR, "resources", "slop_rules");
-const ENGINE = "pi-slop (verbosity+erosion/cog)";
+const ENGINE = "pi-slop-check (verbosity+erosion/cog)";
 const HIGH = 10;
 const STRUCT_IDS = ["trivial-wrapper", "low-use-short-function"];
 // Self-contained bundle of analyze_generic.mjs + its npm deps (scripts/build.sh):
@@ -621,7 +621,7 @@ export function jsonDirName(uid = typeof process.getuid === "function" ? process
   return uid === null || uid === undefined ? "pi-slop" : `pi-slop-${uid}`;
 }
 const jsonDir = () => join(tmpdir(), jsonDirName());
-// Names Slop writes: JSON reports, and coverage output + log.
+// Names pi-slop-check writes: JSON reports, and coverage output + log.
 const JSON_NAME_RE = /^(slop-[A-Za-z0-9._-]+\.json|cov-[A-Za-z0-9._-]+\.lcov(\.log)?)$/;
 const JSON_SWEEP_MS = 7 * 24 * 3600 * 1000;
 let jsonCounter = 0;

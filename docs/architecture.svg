@@ -1,9 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="850" viewBox="0 0 1200 850" role="img" aria-label="slop architecture: entry points feed a scope resolver, which forks into a Python lane and a tree-sitter lane; both merge into a solid verdict layer with a three-band threshold gauge, beside a dashed advisory reference layer; three outputs: text, JSON and Markdown">
-<title>slop architecture</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="850" viewBox="0 0 1200 850" role="img" aria-label="pi-slop-check architecture: entry points feed a scope resolver, which forks into a Python lane and a tree-sitter lane; both merge into a solid verdict layer with a three-band threshold gauge, beside a dashed advisory reference layer; three outputs: text, JSON and Markdown">
+<title>pi-slop-check architecture</title>
 <desc>Entry points (slash-slop CLI and the measure_slop tool) feed a scope resolver that skips tests and generated files, then fork into a Python lane (analyze.py with stdlib AST, ast-grep rules, wrapper detection) and a tree-sitter lane (analyze_generic.bundle.mjs with WASM grammars). Both merge into a solid verdict layer that computes verbosity, erosion and cognitive erosion against three-band thresholds (0.05/0.15 and 0.30/0.60) and takes the worst band as GOOD, WATCH or BAD. A dashed, Python-only reference layer adds CRAP, near-duplicates and opt-in mutation without altering the verdict. Outputs are a TUI or text summary, a full JSON report and a Markdown report.</desc>
 <rect x="0" y="0" width="1200" height="850" fill="#ffffff"/>
 <rect x="6" y="6" width="1188" height="838" rx="18" fill="#ffffff" stroke="#e5e7eb" stroke-width="1.5"/>
-<text x="40" y="47" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="23" fill="#0f172a" font-weight="700">slop architecture</text>
+<text x="40" y="47" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="23" fill="#0f172a" font-weight="700">pi-slop-check architecture</text>
 <text x="40" y="69" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="12.5" fill="#64748b" font-weight="400">Static measurement of verbosity, erosion and cognitive erosion</text>
 <line x1="939.432" y1="40" x2="991.432" y2="40" stroke="#475569" stroke-width="2.4" stroke-linecap="round"/>
 <polygon points="1001.43,40 991.432,35.4 991.432,44.6" fill="#475569"/>
@@ -12,7 +12,7 @@
 <polygon points="1001.43,64 991.432,59.4 991.432,68.6" fill="#d97706"/>
 <text x="1009.43" y="68" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="11.5" fill="#d97706" font-weight="400">advisory path · Python-only</text>
 <text x="44" y="88" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="10.5" fill="#94a3b8" font-weight="700" letter-spacing="1.4">ENTRY POINTS</text>
-<text x="1160" y="88" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="10.5" fill="#94a3b8" font-weight="400" text-anchor="end">extensions/slop/index.ts</text>
+<text x="1160" y="88" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="10.5" fill="#94a3b8" font-weight="400" text-anchor="end">extensions/pi-slop-check/index.ts</text>
 <rect x="40" y="94" width="1120" height="128" rx="16" fill="#f8fafc" stroke="#e6ebf1" stroke-width="1.2"/>
 <rect x="64" y="110" width="430" height="40" rx="10" fill="#ffffff" stroke="#4f46e5" stroke-width="1.5"/>
 <g><rect x="76" y="120" width="20" height="20" rx="4.8" fill="none" stroke="#4f46e5" stroke-width="1.5"/><path d="M81.2,126.4 l4,3.6 l-4,3.6" fill="none" stroke="#4f46e5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><line x1="86.8" y1="133.6" x2="91.2" y2="133.6" stroke="#4f46e5" stroke-width="1.5" stroke-linecap="round"/></g>

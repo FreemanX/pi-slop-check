@@ -3945,7 +3945,7 @@ var Parser = (_a8 = class {
   }
 }, __name(_a8, "Parser"), _a8);
 
-// extensions/slop/analyze_generic.mjs
+// extensions/pi-slop-check/analyze_generic.mjs
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

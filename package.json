@@ -1,5 +1,5 @@
 {
-  "name": "slop",
+  "name": "pi-slop-check",
   "version": "1.0.0",
   "description": "Measures how redundant (verbosity) and how complexity-concentrated (erosion) code is: SlopCodeBench metrics with scb-check rules, for a commit, files, or a directory. Python, TypeScript/TSX, JavaScript/JSX, C/C++, Rust.",
   "type": "module",
@@ -7,11 +7,11 @@
   "author": "FreemanX",
   "repository": {
     "type": "git",
-    "url": "https://github.com/FreemanX/slop.git"
+    "url": "https://github.com/FreemanX/pi-slop-check.git"
   },
-  "homepage": "https://github.com/FreemanX/slop#readme",
+  "homepage": "https://github.com/FreemanX/pi-slop-check#readme",
   "bugs": {
-    "url": "https://github.com/FreemanX/slop/issues"
+    "url": "https://github.com/FreemanX/pi-slop-check/issues"
   },
   "keywords": [
     "pi-package",
@@ -22,7 +22,7 @@
     "code-metrics"
   ],
   "files": [
-    "extensions/slop/**",
+    "extensions/pi-slop-check/**",
     "scripts/build.sh",
     "docs/",
     "THIRD_PARTY_LICENSES.md"
@@ -33,7 +33,7 @@
   },
   "pi": {
     "extensions": [
-      "./extensions/slop/index.ts"
+      "./extensions/pi-slop-check/index.ts"
     ]
   },
   "peerDependencies": {

@@ -1,4 +1,4 @@
-# slop
+# pi-slop-check
 
 Measures how redundant (**verbosity**) and how complexity-concentrated
 (**erosion**) code is, for a commit, files, or a directory. It shows where
@@ -8,7 +8,7 @@ JavaScript/JSX, C/C++ and Rust.
 
 ## What it does
 
-`slop` checks how redundant and how complexity-concentrated code is, so
+`pi-slop-check` checks how redundant and how complexity-concentrated code is, so
 you can see where quality degrades under iterative edits. It measures a
 commit, files, or a directory and gives you:
 
@@ -37,14 +37,14 @@ the user asks, or once after finishing a piece of work).
 ## Install
 
 ```
-pi install git:github.com/FreemanX/slop
+pi install git:github.com/FreemanX/pi-slop-check
 ```
 
 No `npm install` is needed: the analyzer ships as a self-contained bundle.
 
 ## Usage
 
-A real Pi session (only the slop extension installed) calling `measure_slop` on a small `demo.py`:
+A real Pi session (only the pi-slop-check extension installed) calling `measure_slop` on a small `demo.py`:
 
 ![Real Pi TUI capture: measure_slop on demo.py shows the slop tool header, SLOP BAD verdict, verbosity 0.222, erosion 0.000 and cog 0.000, the flagged pass-through wrapper, top eroded functions and the full JSON report path](docs/screenshot.png)
 
@@ -150,7 +150,7 @@ agent-facing tool takes `toFile` the same way.
 - `node`: 16+ for the standalone tree-sitter analyzer bundle. Pi itself
   (`@earendil-works/pi-coding-agent`) needs `Node 22.19+`, and the
   `SLOP_OFFLINE=1` tests need `Node 22.18+`.
-- **macOS / Linux (POSIX)**: slop uses POSIX `PATH`, `sh -c`,
+- **macOS / Linux (POSIX)**: `pi-slop-check` uses POSIX `PATH`, `sh -c`,
   process-group signaling, and `0700`/`0600` permissions; native Windows
   is not supported.
 - Python: `python3` 3.9 or newer. A file with syntax newer than that Python
@@ -169,13 +169,13 @@ agent-facing tool takes `toFile` the same way.
 There is no settings file: every run takes its options from the `/slop`
 flags or the `measure_slop` tool parameters listed under [Usage](#usage).
 
-- `SLOP_COVERAGE_OUT`: set by slop for the `--coverage-command` /
+- `SLOP_COVERAGE_OUT`: set by `pi-slop-check` for the `--coverage-command` /
   `coverageCommand` run; its value is the LCOV path the command must write.
 - Reports: the JSON report goes to `$TMPDIR/pi-slop-<uid>/`; the optional
   markdown report defaults to `$HOME/slop-reports/` (see
   [Where the full report goes](#where-the-full-report-goes)).
 - Development/test overrides used by `tests/run-all.sh`: `SLOP_OFFLINE=1`
-  (no npm, loads `extensions/slop/index.ts` directly, node >= 22.18),
+  (no npm, loads `extensions/pi-slop-check/index.ts` directly, node >= 22.18),
   `SLOP_BUNDLE=<file>` (skip builds, use that bundle), and
   `SLOP_ANALYZER_DIR` (directory holding the analyzer files).
 
@@ -284,7 +284,7 @@ why in its own report.
 Three evaluators, each with its own line in every report:
 
 - **crap** needs coverage (repeatable `--coverage FILE`, merged): CRAP =
-  CC^2 * (1-coverage)^3 + CC per Python function, from Slop's own CC
+  CC^2 * (1-coverage)^3 + CC per Python function, from `pi-slop-check`'s own CC
   and covered / listed executable lines in the span: a multi-line
   statement lists once, on its first line, so continuation lines never
   count as uncovered. LCOV uses DA records (or the BRDA-taken share
@@ -464,7 +464,7 @@ unless asked; the base measurement is static.
   error, non-zero exit or signal, timeout, exit 0 but no OUT file,
   OUT unreadable. Abort is the one exception: it kills the run and
   cancels the whole measurement (`slop cancelled`), as for every other
-  Slop stage. In the /slop command Slop shows the exact command and
+  `pi-slop-check` stage. In the `/slop` command, `pi-slop-check` shows the exact command and
   asks yes/no (`ui.confirm`); declined means no run, CRAP na with
   `coverage run declined`. The tool path has no dialog (the agent chose
   the parameter) but the result text shows the command that ran. With
@@ -518,9 +518,9 @@ unless asked; the base measurement is static.
 The rest depart from the reference tools the [reference
 lines](#reference-lines) reimplement (crapper, dryer, mutator; see
 [Credits](#credits)), whose behavior was the
-spec where no Slop rule already covered it:
+spec where no `pi-slop-check` rule already covered it:
 
-9. **Slop CC is the single CC.** CRAP consumes Slop's own complexity.
+9. **`pi-slop-check` CC is the single CC.** CRAP consumes `pi-slop-check`'s own complexity.
    Python counts `0` for a `match` statement itself and for each `case`
    arm, so a `match`-only function reads CC 1 and cog 0; C/C++/JS/TS/Rust
    add `+1` for the `switch`/`match` statement itself, and their `case`
@@ -601,7 +601,7 @@ spec where no Slop rule already covered it:
 
 ### Suppression comments are checked against the base
 
-In commit mode, a suppression comment (`# slop ignore[...]`, `boundary`)
+In commit mode, a suppression comment (`# pi-slop-check ignore[...]`, `boundary`)
 that the measured commit *adds* is not honored: the code it covers is
 scored normally and the report lists it under "Directives added in this
 change (not honored)". Comments present in the base revision (the commit's
@@ -663,7 +663,7 @@ dim for na; they never go red.
 
 ```
 npm install              # dev deps: web-tree-sitter, typebox, esbuild
-scripts/build.sh         # rebuild extensions/slop/analyze_generic.bundle.mjs
+scripts/build.sh         # rebuild extensions/pi-slop-check/analyze_generic.bundle.mjs
 tests/run-all.sh         # every suite
 tests/run-all.sh muttest # only the suites named
 SLOP_OFFLINE=1 tests/run-all.sh   # no npm: index.ts directly (node >= 22.18)
@@ -673,7 +673,7 @@ SLOP_OFFLINE=1 tests/run-all.sh   # no npm: index.ts directly (node >= 22.18)
 `$TMPDIR` (removed on exit) and passes it to the suites as `SLOP_BUNDLE`.
 With `SLOP_BUNDLE=<file>` already set it skips both builds (offline runs;
 the committed analyzer bundle is used). `SLOP_OFFLINE=1` needs no npm at all:
-the suites load `extensions/slop/index.ts` directly (node strips its types)
+the suites load `extensions/pi-slop-check/index.ts` directly (node strips its types)
 and `tests/offline/` stands in for the two pi host packages it imports (an
 esbuild run with npm stays the full check). Each suite runs with an empty
 `TMPDIR` of its own; `tests/_env.mjs` keeps every temp file under it and
@@ -700,22 +700,22 @@ formatted file before committing.
 
 #### Layout
 
-- `package.json`: pi manifest (`./extensions/slop/index.ts`); peer deps are
+- `package.json`: pi manifest (`./extensions/pi-slop-check/index.ts`); peer deps are
   pi core packages; dev deps are only needed to build and test.
-- `extensions/slop/index.ts`: `measure_slop` tool and `/slop` command; scope
+- `extensions/pi-slop-check/index.ts`: `measure_slop` tool and `/slop` command; scope
   resolution, ast-grep runner, directive policy, trivial-wrapper, scoring,
   reports, reference lines (CRAP, near-duplicates, mutation orchestration
   with the symlink-overlay runner).
-- `extensions/slop/analyze.py`: Python analysis (stdlib `ast` + `tokenize`):
+- `extensions/pi-slop-check/analyze.py`: Python analysis (stdlib `ast` + `tokenize`):
   CC/cog/SLOC/clones plus LCOV coverage + CRAP, near-duplicate units,
   and mutation sites (`--mut-sites`, only with `--mutate`).
-- `extensions/slop/analyze_generic.mjs`: TS / JS / C / C++ / Rust
+- `extensions/pi-slop-check/analyze_generic.mjs`: TS / JS / C / C++ / Rust
   analysis (port of upstream's generic walker); same JSON schema as
   `analyze.py`. `analyze_generic.bundle.mjs` is its self-contained build
   (with `web-tree-sitter`), which is what runs.
-- `extensions/slop/resources/slop_rules/`: slop rules vendored from
+- `extensions/pi-slop-check/resources/slop_rules/`: slop rules vendored from
   scb-check HEAD (8 yamls, Python-only upstream).
-- `extensions/slop/resources/grammars/`: vendored WASM grammars and the
+- `extensions/pi-slop-check/resources/grammars/`: vendored WASM grammars and the
   `web-tree-sitter` runtime, with versions in `VERSIONS`.
 - `scripts/build.sh`: builds the analyzer bundle.
 - `tests/`: `run-all.sh` and the suites (`crapptest`, `covcmdtest`, `duptest`
@@ -767,7 +767,7 @@ If you use these metrics in writing, cite the paper:
   <https://github.com/gabeorlanski/scb-check>, commit `a861822`,
   Apache-2.0. The counting rules, per-language node tables, clone
   normalization, scoring and tree-walking are ported from it. The slop-rule
-  YAML files vendored in `extensions/slop/resources/slop_rules/` are copied
+  YAML files vendored in `extensions/pi-slop-check/resources/slop_rules/` are copied
   from it. Its Apache-2.0 license text is reproduced in
   `THIRD_PARTY_LICENSES.md`.
 - **Benchmark repository**: SlopCodeBench,

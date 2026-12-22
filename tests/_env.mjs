@@ -21,7 +21,7 @@ process.on("exit", cleanup);
 for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => { cleanup(); process.exit(130); });
 
 export const PKG = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");  // package root
-export const EXT = `${PKG}/extensions/slop`;                                          // runtime files
+export const EXT = `${PKG}/extensions/pi-slop-check`;                                          // runtime files
 export const ANALYZER = `${EXT}/analyze_generic.bundle.mjs`;                          // what ships
 export const FIX = fileURLToPath(new URL("./fixtures", import.meta.url));
 export const NOREPO = mkdtempSync(join(SCRATCH, "slop-norepo-"));                     // outside any checkout

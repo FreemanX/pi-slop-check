@@ -5,7 +5,7 @@ first-party.
 
 ## scb-check (Apache-2.0 LICENSE file)
 
-By Gabriel Orlanski. `extensions/slop/resources/slop_rules/*.yaml` are copied from
+By Gabriel Orlanski. `extensions/pi-slop-check/resources/slop_rules/*.yaml` are copied from
 scb-check (commit `a861822`), and the scoring and tree-walking rules are ported from
 its source (see README). The project's LICENSE file, reproduced below, is Apache-2.0;
 its package metadata (`pyproject.toml`) declares MIT.
@@ -217,8 +217,8 @@ Upstream: https://github.com/gabeorlanski/scb-check
 
 ## web-tree-sitter 0.25.10 (MIT)
 
-Bundled into `extensions/slop/analyze_generic.bundle.mjs`; its runtime
-`extensions/slop/resources/grammars/tree-sitter.wasm` is vendored.
+Bundled into `extensions/pi-slop-check/analyze_generic.bundle.mjs`; its runtime
+`extensions/pi-slop-check/resources/grammars/tree-sitter.wasm` is vendored.
 Upstream: https://github.com/tree-sitter/tree-sitter
 
 ```
@@ -247,7 +247,7 @@ SOFTWARE.
 
 ## tree-sitter-c 0.24.1 (MIT)
 
-Prebuilt grammar `tree-sitter-c.wasm` vendored in `extensions/slop/resources/grammars/`.
+Prebuilt grammar `tree-sitter-c.wasm` vendored in `extensions/pi-slop-check/resources/grammars/`.
 Upstream: https://github.com/tree-sitter/tree-sitter-c
 
 ```
@@ -276,7 +276,7 @@ SOFTWARE.
 
 ## tree-sitter-cpp 0.23.4 (MIT)
 
-Prebuilt grammar `tree-sitter-cpp.wasm` vendored in `extensions/slop/resources/grammars/`.
+Prebuilt grammar `tree-sitter-cpp.wasm` vendored in `extensions/pi-slop-check/resources/grammars/`.
 Upstream: https://github.com/tree-sitter/tree-sitter-cpp
 
 ```
@@ -305,7 +305,7 @@ SOFTWARE.
 
 ## tree-sitter-rust 0.24.0 (MIT)
 
-Prebuilt grammar `tree-sitter-rust.wasm` vendored in `extensions/slop/resources/grammars/`.
+Prebuilt grammar `tree-sitter-rust.wasm` vendored in `extensions/pi-slop-check/resources/grammars/`.
 Upstream: https://github.com/tree-sitter/tree-sitter-rust
 
 ```
@@ -334,7 +334,7 @@ SOFTWARE.
 
 ## tree-sitter-typescript 0.23.2 (MIT)
 
-Prebuilt grammar `tree-sitter-typescript.wasm and tree-sitter-tsx.wasm` vendored in `extensions/slop/resources/grammars/`.
+Prebuilt grammar `tree-sitter-typescript.wasm and tree-sitter-tsx.wasm` vendored in `extensions/pi-slop-check/resources/grammars/`.
 Upstream: https://github.com/tree-sitter/tree-sitter-typescript
 
 ```
@@ -363,7 +363,7 @@ SOFTWARE.
 
 ## tree-sitter-javascript 0.25.0 (MIT)
 
-Prebuilt grammar `tree-sitter-javascript.wasm` vendored in `extensions/slop/resources/grammars/`.
+Prebuilt grammar `tree-sitter-javascript.wasm` vendored in `extensions/pi-slop-check/resources/grammars/`.
 Upstream: https://github.com/tree-sitter/tree-sitter-javascript
 
 ```
@@ -395,7 +395,7 @@ SOFTWARE.
 By Robert C. Martin (Uncle Bob).
 Upstream: https://github.com/unclebob/crapper
 
-No crapper code is vendored or bundled: the CRAP semantics in Slop
+No crapper code is vendored or bundled: the CRAP semantics in pi-slop-check
 reimplement its public behavior (formula, ordering, rounding) without
 copying code. Reference checkout at commit
 `6fd92c4c9bcc56efb64a2f8743d5a2993bcfd42d` (2026-10-21); its LICENSE
@@ -406,7 +406,7 @@ declares 0BSD (SPDX `0BSD`).
 By Robert C. Martin (Uncle Bob).
 Upstream: https://github.com/unclebob/dryer
 
-No dryer code is vendored or bundled: the near-duplicate semantics in Slop
+No dryer code is vendored or bundled: the near-duplicate semantics in pi-slop-check
 reimplement its public behavior (normalization, subtree prints, Jaccard
 score, minima) without copying code. Reference checkout at commit
 `66ff6d21a42c04afcad89c78a80066176d1294b0` (2026-10-03); its LICENSE
@@ -417,7 +417,7 @@ declares 0BSD (SPDX `0BSD`).
 By Robert C. Martin (Uncle Bob).
 Upstream: https://github.com/unclebob/mutator
 
-No mutator code is vendored or bundled: the mutation semantics in Slop
+No mutator code is vendored or bundled: the mutation semantics in pi-slop-check
 reimplement its public behavior (operators, sites, baseline, timeout,
 overlay discipline) without copying code. Reference checkout at commit
 `a5a0cb803b66e0cdb8bf471b3b08af701d424a41` (2026-10-21); its LICENSE

@@ -50,7 +50,7 @@ jobs:
       - name: Build the analyzer bundle
         run: ./scripts/build.sh
       - name: Check the committed bundle is fresh
-        run: git diff --exit-code extensions/slop/analyze_generic.bundle.mjs
+        run: git diff --exit-code extensions/pi-slop-check/analyze_generic.bundle.mjs
       - name: Run the full test suite
         run: ./tests/run-all.sh
       - name: Check npm package contents

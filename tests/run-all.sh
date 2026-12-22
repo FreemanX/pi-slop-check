@@ -7,7 +7,7 @@
 # committed analyzer bundle (for offline runs; any ESM file exporting the
 # extension's API works).
 # SLOP_OFFLINE=1 also skips both builds, with no npm at all: the suites load
-# extensions/slop/index.ts directly (node >= 22.18 strips its types) and
+# extensions/pi-slop-check/index.ts directly (node >= 22.18 strips its types) and
 # tests/offline/ stands in for the two pi host packages it imports.
 # Portable: bash 3.2+ and POSIX mktemp/ls only (macOS and Linux).
 set -u
@@ -22,7 +22,7 @@ export PYTHONDONTWRITEBYTECODE=1
 if [ -n "${SLOP_OFFLINE:-}" ] && [ -z "${SLOP_BUNDLE:-}" ]; then
   node -e 'process.exit(process.features.typescript ? 0 : 1)' 2>/dev/null ||
     { echo "SLOP_OFFLINE=1 needs node >= 22.18 (it runs index.ts directly)" >&2; exit 1; }
-  SLOP_BUNDLE="$PKG/extensions/slop/index.ts"
+  SLOP_BUNDLE="$PKG/extensions/pi-slop-check/index.ts"
   # Quoted for paths with spaces; only the type-stripping notice is silenced.
   NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--import=\"$PKG/tests/offline/register.mjs\" --disable-warning=ExperimentalWarning"
   export NODE_OPTIONS
@@ -33,13 +33,13 @@ if [ -z "${SLOP_BUNDLE:-}" ]; then
   "$PKG/scripts/build.sh" || exit 1
   BUILD=$(mktemp -d "$TMP_ROOT/slop-build-XXXXXX") || exit 1
   printf '%s\n' 'export class Text { constructor(text) { this.text = text; } }' > "$BUILD/stub-text.mjs"
-  npm_config_loglevel=error npx -y -p esbuild@0.25.12 esbuild extensions/slop/index.ts --bundle --log-level=warning \
+  npm_config_loglevel=error npx -y -p esbuild@0.25.12 esbuild extensions/pi-slop-check/index.ts --bundle --log-level=warning \
     --external:@earendil-works/pi-coding-agent \
     --alias:@earendil-works/pi-tui="$BUILD/stub-text.mjs" \
     --format=esm --platform=node --outfile="$BUILD/slop-bundle.mjs" || exit 1
   SLOP_BUNDLE="$BUILD/slop-bundle.mjs"
 fi
-export SLOP_BUNDLE SLOP_ANALYZER_DIR="$PKG/extensions/slop" NODE_PATH="$PKG/node_modules"
+export SLOP_BUNDLE SLOP_ANALYZER_DIR="$PKG/extensions/pi-slop-check" NODE_PATH="$PKG/node_modules"
 if [ $# -gt 0 ]; then suites="$*"; else
   suites="clitest dirtest nativetest gentest baretest inttest edgetest covcmdtest crapptest duptest muttest jsonfiletest standalonetest fnverify regress"
 fi

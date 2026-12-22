@@ -55,8 +55,8 @@ expect.push(refOk === true);
 // the unit count is cross-checked in-run against the analyzer's own
 // dup_units over analyze.py. The count is 83 (82 before _read_files_json,
 // 81 before _real_match).
-// If Slop's own Python grows near-duplicates, update these numbers
-// deliberately; do not change Slop's code only to dodge them.
+// If pi-slop-check's own Python grows near-duplicates, update these numbers
+// deliberately; do not change pi-slop-check's code only to dodge them.
 const dupLine = report.reference && report.reference.lines && report.reference.lines[1];
 const analyzerDupUnits = JSON.parse(execFileSync("python3", ["-W", "ignore",
   join(EXT, "analyze.py"), join(EXT, "analyze.py")], { encoding: "utf8" })).dup_units;

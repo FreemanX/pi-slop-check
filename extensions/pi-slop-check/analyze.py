@@ -1,4 +1,4 @@
-"""Self-contained Python analyzer for the slop extension.
+"""Self-contained Python analyzer for the pi-slop-check extension.
 
 Rebuilds scb-check behavior using only the standard library so it runs
 under python3 3.9+ without extra installs:
