@@ -611,6 +611,27 @@ def function_coverage(
     return _line_fraction(sec["da"], start, end)
 
 
+def _read_files_json(path: str) -> list[str]:
+    """Read a UTF-8 JSON array of file paths for --files-json."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, UnicodeError) as e:
+        print(f"analyze.py: cannot read --files-json {path}: {e}", file=sys.stderr)
+        sys.exit(2)
+    except ValueError as e:
+        print(
+            f"analyze.py: --files-json {path} is not valid JSON: {e}", file=sys.stderr
+        )
+        sys.exit(2)
+    if not isinstance(data, list) or not all(isinstance(f, str) for f in data):
+        print(
+            f"analyze.py: --files-json {path} must hold a JSON array of strings",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+    return data
+
+
 def _split_argv(argv: list[str]) -> tuple[list[str], list[str], bool, str | None]:
     """Split argv into (coverage paths, files, directives_only, base dir)."""
     directives_only = "--directives-only" in argv
@@ -630,6 +651,12 @@ def _split_argv(argv: list[str]) -> tuple[list[str], list[str], bool, str | None
                 base = rest[i]
             else:
                 cov_paths.append(rest[i])
+        elif rest[i] == "--files-json":
+            i += 1
+            if i >= len(rest):
+                print("analyze.py: --files-json needs a value", file=sys.stderr)
+                sys.exit(2)
+            files.extend(_read_files_json(rest[i]))
         else:
             files.append(rest[i])
         i += 1
@@ -641,7 +668,9 @@ def _real_match(path: str, keys) -> str | None:
     realpath: /tmp and $TMPDIR on macOS (/private/...) or a symlinked checkout
     spell one file two ways. None when no key, or more than one, resolves there."""
     real = os.path.realpath(path)
-    hits = sorted({k for k in keys if k.startswith("/") and _realpath_cached(k) == real})
+    hits = sorted(
+        {k for k in keys if k.startswith("/") and _realpath_cached(k) == real}
+    )
     return hits[0] if len(hits) == 1 else None
 
 
@@ -1269,13 +1298,18 @@ def _apply_main(argv):
         )
         sys.exit(2)
     try:
-        s, e = _apply_offsets(raw, spec)
+        bom = b""
+        body = raw
+        if raw.startswith(b"\xef\xbb\xbf"):
+            bom, body = raw[:3], raw[3:]
+        s, e = _apply_offsets(body, spec)
         want = spec["original"].encode()
-        if raw[s:e] != want:
+        if body[s:e] != want:
             raise ValueError(
                 f"original mismatch at {spec['start_line']}:{spec['start_col']}"
             )
-        Path(dest).write_bytes(raw[:s] + spec["replacement"].encode() + raw[e:])
+        spliced = body[:s] + spec["replacement"].encode() + body[e:]
+        Path(dest).write_bytes(bom + spliced)
     except (ValueError, IndexError, KeyError) as e:
         print(f"analyze.py: cannot apply mutation: {e}", file=sys.stderr)
         sys.exit(2)
@@ -1295,7 +1329,7 @@ def main(argv):
     for f in files:
         p = Path(f)
         try:
-            src = p.read_text(encoding="utf-8")
+            src = p.read_text(encoding="utf-8-sig")
         except (OSError, UnicodeError) as e:
             errors.append({"file": f, "error": str(e)})
             continue

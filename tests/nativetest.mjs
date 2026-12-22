@@ -1,6 +1,8 @@
 // Tree-sitter languages (C / C++ / Rust / TS / JS): hand-computed CC, cog, SLOC,
 // naming, clones, test filtering, unreadable-file handling.
-import { FIX, mod, scratchDir } from "./_env.mjs";
+import { ANALYZER, FIX, mod, scratchDir } from "./_env.mjs";
+import { execFileSync } from "node:child_process";
+import { writeFileSync } from "node:fs";
 let pass = 0, fail = 0;
 const ok = (n, c, x = "") => { c ? pass++ : fail++; console.log(c ? "PASS" : "FAIL", n, c ? "" : x); };
 const N = `${FIX}/native/`;
@@ -79,6 +81,50 @@ ok("C++: BufferTest.cpp measured with --include-tests", all.report.top_eroded.so
   rmSync(T, { recursive: true, force: true });
 }
 ok("report lists new languages", /C, C\+\+, Rust/.test(mod.markdownReport(all.report, N)));
+
+// deeply nested expressions: the analyzer must not overflow its call stack,
+// and one pathological file must not stop its siblings from being measured.
+{
+  const T = scratchDir("slop-native-deep-");
+  const deep = `${T}/deep.js`;
+  const sibling = `${T}/sibling.js`;
+  writeFileSync(deep, `function f(x) { return ${"x + ".repeat(5000)}0; }\n`);
+  writeFileSync(sibling, "function g(a) { if (a > 0) return a; return 0; }\n");
+  let out = "", err = "";
+  try { out = execFileSync("node", [ANALYZER, deep, sibling], { encoding: "utf8" }); }
+  catch (e) { err = String((e && e.stderr) || (e && e.message) || e); }
+  ok("deep chained expression does not crash the analyzer", out !== "", err.slice(0, 200));
+  const j = out === "" ? { files: [], functions: [], errors: [] } : JSON.parse(out);
+  ok("deep expression: pathological file still measured", j.functions.some((f) => f.name === "f"), JSON.stringify(j.functions));
+  ok("deep expression: sibling file analyzed cleanly", j.functions.some((f) => f.name === "g" && f.cc === 2) && j.errors.length === 0,
+    JSON.stringify({ funcs: j.functions.map((f) => [f.name, f.cc]), errors: j.errors }));
+}
+
+// --files-json: a JSON array of paths is appended to the positional list.
+{
+  const T = scratchDir("slop-native-filesjson-");
+  const a = `${T}/a.js`;
+  const b = `${T}/b.js`;
+  writeFileSync(a, "function fa(a) { if (a) return 1; return 0; }\n");
+  writeFileSync(b, "function fb(b) { if (b) return 2; return 0; }\n");
+  const list = `${T}/files.json`;
+  writeFileSync(list, JSON.stringify([a, b]));
+  const j = JSON.parse(execFileSync("node", [ANALYZER, "--files-json", list], { encoding: "utf8" }));
+  ok("--files-json: every listed file analyzed", j.files.length === 2 && j.functions.some((f) => f.name === "fa") && j.functions.some((f) => f.name === "fb"),
+    JSON.stringify(j.files));
+  const j2 = JSON.parse(execFileSync("node", [ANALYZER, a, "--files-json", list], { encoding: "utf8" }));
+  ok("--files-json: positional and listed files combine", j2.files.length === 3, JSON.stringify(j2.files.map((f) => f.file)));
+  const run = (args) => { try { execFileSync("node", [ANALYZER, ...args], { encoding: "utf8" }); return { code: 0, err: "" }; }
+    catch (e) { return { code: e.status, err: String((e && e.stderr) || "") }; } };
+  const missing = run(["--files-json"]);
+  ok("--files-json: missing value exits non-zero", missing.code !== 0 && /needs a path/.test(missing.err), JSON.stringify(missing));
+  const notArray = `${T}/notarray.json`;
+  writeFileSync(notArray, JSON.stringify({ files: [a] }));
+  const bad = run(["--files-json", notArray]);
+  ok("--files-json: non-array exits non-zero", bad.code !== 0 && /array of strings/.test(bad.err), JSON.stringify(bad));
+  const unreadable = run(["--files-json", `${T}/absent.json`]);
+  ok("--files-json: unreadable path exits non-zero", unreadable.code !== 0 && /cannot read/.test(unreadable.err), JSON.stringify(unreadable));
+}
 
 console.log(`\n--- ${pass} pass, ${fail} fail ---`);
 if (fail) process.exit(1);

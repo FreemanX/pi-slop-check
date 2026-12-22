@@ -144,15 +144,34 @@ function cyclomatic(node, L) {
   return cc;
 }
 
-/** Upstream _cognitive_for_node: jumps score 1 without descending. */
-function cogOf(n, depth, L) {
-  if (L.jump.has(n.type)) return 1;
-  const flowBreak = L.branch.has(n.type) || L.loop.has(n.type);
-  const childDepth = flowBreak ? depth + 1 : depth;
-  let score = 0;
-  for (const c of n.children) score += cogOf(c, childDepth, L);
-  if (flowBreak) return 1 + depth + score;
-  return isBoolOp(n, L) ? 1 + score : score;
+/** Upstream _cognitive_for_node: jumps score 1 without descending. Iterative:
+ *  a 5,000-term expression must not overflow the JS call stack. */
+function cogOf(root, rootDepth, L) {
+  const stack = [{ node: root, depth: rootDepth, i: 0, sum: 0 }];
+  while (stack.length) {
+    const f = stack[stack.length - 1];
+    const n = f.node;
+    // A jump scores 1 and its children are never visited.
+    if (f.i === 0 && L.jump.has(n.type)) {
+      stack.pop();
+      if (!stack.length) return 1;
+      stack[stack.length - 1].sum += 1;
+      continue;
+    }
+    const flowBreak = L.branch.has(n.type) || L.loop.has(n.type);
+    if (f.i < n.children.length) {
+      const c = n.children[f.i++];
+      stack.push({ node: c, depth: flowBreak ? f.depth + 1 : f.depth, i: 0, sum: 0 });
+      continue;
+    }
+    stack.pop();
+    const value = flowBreak
+      ? 1 + f.depth + f.sum
+      : isBoolOp(n, L) ? 1 + f.sum : f.sum;
+    if (!stack.length) return value;
+    stack[stack.length - 1].sum += value;
+  }
+  return 0;
 }
 
 function cognitive(node, L) {
@@ -197,18 +216,30 @@ function slocLines(tree, L, lines) {
 
 /** Upstream _declaration_name: the name / declarator fields first, then an
  *  identifier child, then the first named child that yields a name. */
-function declarationName(n, L) {
-  for (const field of ["name", "declarator"]) {
-    const child = n.childForFieldName(field);
-    const name = child && declarationName(child, L);
-    if (name) return name;
-  }
-  if (L.ident.has(n.type)) return n.text;
-  const direct = n.children.find((c) => L.ident.has(c.type));
-  if (direct) return direct.text;
-  for (const c of n.namedChildren) {
-    const name = declarationName(c, L);
-    if (name) return name;
+function declarationName(root, L) {
+  // Iterative first-match DFS over the same priority: name field, declarator
+  // field, self, direct identifier child, then named children in order.
+  const stack = [{ kind: "search", node: root }];
+  while (stack.length) {
+    const it = stack.pop();
+    const n = it.node;
+    if (it.kind === "selfIdent") {
+      if (L.ident.has(n.type)) return n.text;
+      continue;
+    }
+    if (it.kind === "directIdent") {
+      const direct = n.children.find((c) => L.ident.has(c.type));
+      if (direct) return direct.text;
+      continue;
+    }
+    const named = n.namedChildren;
+    for (let i = named.length - 1; i >= 0; i--) stack.push({ kind: "search", node: named[i] });
+    stack.push({ kind: "directIdent", node: n });
+    stack.push({ kind: "selfIdent", node: n });
+    const declarator = n.childForFieldName("declarator");
+    if (declarator) stack.push({ kind: "search", node: declarator });
+    const name = n.childForFieldName("name");
+    if (name) stack.push({ kind: "search", node: name });
   }
   return null;
 }
@@ -250,26 +281,57 @@ function literalToken(nodeType) {
   return "$LIT";
 }
 
-function normalize(n, L, vars) {
-  if (L.ident.has(n.type)) {
-    if (!vars.has(n.text)) vars.set(n.text, `$VAR${vars.size + 1}`);
-    return vars.get(n.text);
+function normalize(root, L, vars) {
+  // Iterative post-order: identifiers still take their $VAR number in
+  // left-to-right order (only leaves assign, and leaf order is the same).
+  const kidsOf = (n) => n.children.filter((c) => !L.comment.has(c.type));
+  const stack = [{ node: root, kids: kidsOf(root), i: 0, parts: [] }];
+  const finish = (value) => {
+    stack.pop();
+    if (!stack.length) return value;
+    stack[stack.length - 1].parts.push(value);
+    return null;
+  };
+  while (stack.length) {
+    const f = stack[stack.length - 1];
+    const n = f.node;
+    if (L.ident.has(n.type)) {
+      if (!vars.has(n.text)) vars.set(n.text, `$VAR${vars.size + 1}`);
+      const done = finish(vars.get(n.text));
+      if (done !== null) return done;
+      continue;
+    }
+    if (L.literal.has(n.type)) {
+      const done = finish(literalToken(n.type));
+      if (done !== null) return done;
+      continue;
+    }
+    if (f.i < f.kids.length) {
+      const c = f.kids[f.i++];
+      stack.push({ node: c, kids: kidsOf(c), i: 0, parts: [] });
+      continue;
+    }
+    const done = finish(f.kids.length ? `${n.type}(${f.parts.join(",")})` : n.type);
+    if (done !== null) return done;
   }
-  if (L.literal.has(n.type)) return literalToken(n.type);
-  const kids = n.children.filter((c) => !L.comment.has(c.type));
-  if (!kids.length) return n.type;
-  return `${n.type}(${kids.map((c) => normalize(c, L, vars)).join(",")})`;
+  return "";
 }
 
 /** Upstream _body_containers: body-typed children, the `body` field, and the
- *  bodies of else/catch/... clauses (recursively). */
-function bodyContainers(n, L) {
-  const containers = n.children.filter((c) => L.body.has(c.type));
-  const body = n.childForFieldName("body");
-  if (body && !containers.some((c) => c.id === body.id)) containers.unshift(body);
-  for (const clause of n.children)
-    if (BODY_CLAUSES.has(clause.type)) containers.push(...bodyContainers(clause, L));
-  return containers;
+ *  bodies of else/catch/... clauses. Iterative, same order. */
+function bodyContainers(root, L) {
+  const out = [];
+  const stack = [root];
+  while (stack.length) {
+    const n = stack.pop();
+    const containers = n.children.filter((c) => L.body.has(c.type));
+    const body = n.childForFieldName("body");
+    if (body && !containers.some((c) => c.id === body.id)) containers.unshift(body);
+    out.push(...containers);
+    const clauses = n.children.filter((c) => BODY_CLAUSES.has(c.type));
+    for (let i = clauses.length - 1; i >= 0; i--) stack.push(clauses[i]);
+  }
+  return out;
 }
 
 /** Upstream _is_body_statement: not a comment and overlapping a SLOC line. */
@@ -359,12 +421,13 @@ function langOf(file) {
   return dot >= 0 ? EXT_LANG[file.slice(dot).toLowerCase()] : undefined;
 }
 
-/** Parse with tree-sitter: { rootNode, unreadable } where `unreadable` is the
- *  share of the source the parser could not read. */
+/** Parse with tree-sitter: { tree, rootNode, unreadable } where `unreadable` is
+ *  the share of the source the parser could not read. `tree` is kept so the
+ *  caller can free the WASM heap with tree.delete() after analyzing the file. */
 async function parseTree(file, src, L) {
   tsParser.setLanguage(L.language);
   const tree = tsParser.parse(src);
-  return { rootNode: tree.rootNode, unreadable: tree.rootNode.hasError ? unreadableShare(tree, src.length) : 0 };
+  return { tree, rootNode: tree.rootNode, unreadable: tree.rootNode.hasError ? unreadableShare(tree, src.length) : 0 };
 }
 
 /** Read and parse one file: { file, L, src, tree } or an error record. */
@@ -394,13 +457,62 @@ function analyze({ file, L, src, tree }, result) {
   visit({ file, L, sloc, functions: result.functions, clones: result.clones }, tree.rootNode);
 }
 
-async function main(files) {
+/** Read a JSON array of file paths (UTF-8) for --files-json. */
+function readFilesJson(path) {
+  let text;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch (e) {
+    console.error(`analyze_generic.mjs: cannot read --files-json ${path}: ${String(e.message ?? e)}`);
+    process.exit(2);
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (e) {
+    console.error(`analyze_generic.mjs: --files-json ${path} is not valid JSON: ${String(e.message ?? e)}`);
+    process.exit(2);
+  }
+  if (!Array.isArray(parsed) || !parsed.every((f) => typeof f === "string")) {
+    console.error(`analyze_generic.mjs: --files-json ${path} must hold a JSON array of strings`);
+    process.exit(2);
+  }
+  return parsed;
+}
+
+/** Split argv into the file list, expanding --files-json <path> in place. */
+function collectFiles(argv) {
+  const files = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--files-json") {
+      if (i + 1 >= argv.length) {
+        console.error("analyze_generic.mjs: --files-json needs a path");
+        process.exit(2);
+      }
+      files.push(...readFilesJson(argv[++i]));
+    } else {
+      files.push(argv[i]);
+    }
+  }
+  return files;
+}
+
+async function main(argv) {
+  const files = collectFiles(argv);
   const result = { files: [], functions: [], clones: [], errors: [] };
   const wanted = new Set(files.map(langOf).filter(Boolean));
   const langs = await loadLanguages([...wanted]);
   for (let i = 0; i < files.length; i += PARSE_BATCH) {
     const loaded = await Promise.all(files.slice(i, i + PARSE_BATCH).map((f) => load(f, langs)));
-    for (const item of loaded) item.tree ? analyze(item, result) : result.errors.push(item);
+    for (const item of loaded) {
+      if (!item.tree) {
+        result.errors.push(item);
+        continue;
+      }
+      // Free the web-tree-sitter Tree so the Emscripten WASM heap does not grow
+      // with every parsed file.
+      try { analyze(item, result); } finally { item.tree.tree.delete(); }
+    }
   }
   console.log(JSON.stringify(result));
 }

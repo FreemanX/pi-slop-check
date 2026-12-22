@@ -788,5 +788,70 @@ try {
   }
 }
 
+// 27. UTF-8 BOM: the file parses, sites on line 1 and line 2 get exact byte
+// offsets (ast columns are relative to the BOM-stripped body), and
+// --apply-mutation round-trips on both lines while keeping EF BB BF.
+{
+  const tmp = mkdtempSync(join(tmpdir(), "slop-mut-bom-"));
+  try {
+    const bom = Buffer.from([0xef, 0xbb, 0xbf]);
+    const text = "def f(a=0):\n    return a + 1\n";
+    const src = Buffer.concat([bom, Buffer.from(text, "utf8")]);
+    const m = join(tmp, "bom.py");
+    writeFileSync(m, src);
+    const j = py(["--mut-sites", m]);
+    const sites = sitesOf(j).filter((s) => s.function === "f");
+    ok("BOM: parses and discovers three sites", sites.length === 3, JSON.stringify(sites));
+    const line1 = sites.find((s) => s.line === 1);
+    const add = sites.find((s) => s.op === "add-sub");
+    const one = sites.find((s) => s.op === "one-zero");
+    ok("BOM: line 1 zero-one at 1:8", Boolean(line1) && line1.col === 8 &&
+      line1.original === "0" && line1.replacement === "1", JSON.stringify(line1));
+    ok("BOM: line 2 add-sub at 2:13", Boolean(add) && add.col === 13 &&
+      add.original === "+" && add.replacement === "-", JSON.stringify(add));
+    ok("BOM: line 2 one-zero at 2:15", Boolean(one) && one.col === 15 &&
+      one.original === "1" && one.replacement === "0", JSON.stringify(one));
+    const splice = (site, name) => {
+      const copy = join(tmp, `${name}.py`);
+      writeFileSync(copy, src);
+      writeFileSync(join(tmp, `${name}.json`), JSON.stringify({ start_line: site.line,
+        start_col: site.col, end_line: site.end_line, end_col: site.end_col,
+        original: site.original, replacement: site.replacement }));
+      execFileSync("python3", ["-W", "ignore", ANALYZE, "--apply-mutation", join(tmp, `${name}.json`), copy],
+        { encoding: "utf8" });
+      return readFileSync(copy);
+    };
+    const kept = (buf, body) => buf.slice(0, 3).equals(bom) && buf.slice(3).toString("utf8") === body;
+    const out1 = splice(line1, "boml1");
+    ok("BOM: line 1 splice exact and BOM kept", kept(out1, "def f(a=1):\n    return a + 1\n"), JSON.stringify(out1.toString("utf8")));
+    const out2 = splice(add, "boml2");
+    ok("BOM: line 2 add-sub splice exact and BOM kept", kept(out2, "def f(a=0):\n    return a - 1\n"), JSON.stringify(out2.toString("utf8")));
+    const out3 = splice(one, "boml2b");
+    ok("BOM: line 2 one-zero splice exact and BOM kept", kept(out3, "def f(a=0):\n    return a + 0\n"), JSON.stringify(out3.toString("utf8")));
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+}
+
+// 28. --files-json on analyze.py: append listed paths; fail clearly otherwise.
+{
+  const tmp = mkdtempSync(join(tmpdir(), "slop-mut-filesjson-"));
+  try {
+    cpSync(F("calc.py"), join(tmp, "calc.py"));
+    const list = join(tmp, "files.json");
+    writeFileSync(list, JSON.stringify([join(tmp, "calc.py")]));
+    const j = py(["--files-json", list]);
+    ok("--files-json: listed file analyzed", j.files.length === 1 && j.files[0].file.endsWith("calc.py"),
+      JSON.stringify(j.files));
+    const fail = (args) => { try { py(args); return ""; } catch (e) { return String((e && e.stderr) || e); } };
+    const missingVal = fail(["--files-json"]);
+    ok("--files-json: missing value exits 2", /needs a value/.test(missingVal), missingVal.slice(0, 120));
+    const obj = join(tmp, "obj.json");
+    writeFileSync(obj, JSON.stringify({ not: "an array" }));
+    const notArray = fail(["--files-json", obj]);
+    ok("--files-json: non-array exits 2", /array of strings/.test(notArray), notArray.slice(0, 120));
+    const unreadable = fail(["--files-json", join(tmp, "absent.json")]);
+    ok("--files-json: unreadable exits 2", /cannot read/.test(unreadable), unreadable.slice(0, 120));
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
+}
+
 console.log(`\n--- ${pass} pass, ${fail} fail ---`);
 if (fail) process.exit(1);
