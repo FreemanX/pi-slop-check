@@ -46,7 +46,7 @@ No `npm install` is needed: the analyzer ships as a self-contained bundle.
 
 A real Pi session (only the slop extension installed) calling `measure_slop` on a small `demo.py`:
 
-![Real Pi TUI capture: measure_slop on demo.py shows the slop tool header, SLOP BAD verdict, verbosity 0.167, erosion 0.000 and cog 0.000, the flagged pass-through wrapper, top eroded functions and the full JSON report path](docs/screenshot.png)
+![Real Pi TUI capture: measure_slop on demo.py shows the slop tool header, SLOP BAD verdict, verbosity 0.222, erosion 0.000 and cog 0.000, the flagged pass-through wrapper, top eroded functions and the full JSON report path](docs/screenshot.png)
 
 ### `/slop` command
 
