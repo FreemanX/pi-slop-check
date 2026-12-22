@@ -5,9 +5,10 @@ import { dirname as __slopDirname } from 'node:path';
 const require = __slopCreateRequire(import.meta.url);
 const __filename = __slopFileURLToPath(import.meta.url);
 const __dirname = __slopDirname(__filename);
+
 // node_modules/web-tree-sitter/tree-sitter.js
-var __defProp2 = Object.defineProperty;
-var __name = (target, value) => __defProp2(target, "name", { value, configurable: true });
+var __defProp = Object.defineProperty;
+var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
 var SIZE_OF_SHORT = 2;
 var SIZE_OF_INT = 4;
 var SIZE_OF_CURSOR = 4 * SIZE_OF_INT;
@@ -4106,14 +4107,38 @@ function cyclomatic(node, L) {
   });
   return cc;
 }
-function cogOf(n, depth, L) {
-  if (L.jump.has(n.type)) return 1;
-  const flowBreak = L.branch.has(n.type) || L.loop.has(n.type);
-  const childDepth = flowBreak ? depth + 1 : depth;
-  let score = 0;
-  for (const c of n.children) score += cogOf(c, childDepth, L);
-  if (flowBreak) return 1 + depth + score;
-  return isBoolOp(n, L) ? 1 + score : score;
+function cogStep(stack, L) {
+  const f = stack[stack.length - 1];
+  if (f.i === 0 && L.jump.has(f.node.type)) return cogJump(stack);
+  if (f.i < f.node.children.length) return cogDescend(stack, L);
+  return cogFinish(stack, L);
+}
+function cogJump(stack) {
+  stack.pop();
+  if (!stack.length) return 1;
+  stack[stack.length - 1].sum += 1;
+  return null;
+}
+function cogDescend(stack, L) {
+  const f = stack[stack.length - 1];
+  const flowBreak = L.branch.has(f.node.type) || L.loop.has(f.node.type);
+  const child = f.node.children[f.i++];
+  stack.push({ node: child, depth: flowBreak ? f.depth + 1 : f.depth, i: 0, sum: 0 });
+  return null;
+}
+function cogFinish(stack, L) {
+  const f = stack.pop();
+  const flowBreak = L.branch.has(f.node.type) || L.loop.has(f.node.type);
+  const value = flowBreak ? 1 + f.depth + f.sum : isBoolOp(f.node, L) ? 1 + f.sum : f.sum;
+  if (!stack.length) return value;
+  stack[stack.length - 1].sum += value;
+  return null;
+}
+function cogOf(root, rootDepth, L) {
+  const stack = [{ node: root, depth: rootDepth, i: 0, sum: 0 }];
+  let done = null;
+  while (done === null && stack.length) done = cogStep(stack, L);
+  return done === null ? 0 : done;
 }
 function cognitive(node, L) {
   let total = 0;
@@ -4149,18 +4174,33 @@ function slocLines(tree, L, lines) {
   });
   return out2;
 }
-function declarationName(n, L) {
-  for (const field of ["name", "declarator"]) {
-    const child = n.childForFieldName(field);
-    const name2 = child && declarationName(child, L);
-    if (name2) return name2;
-  }
-  if (L.ident.has(n.type)) return n.text;
+function pushSearchChildren(stack, n, L) {
+  const named = n.namedChildren;
+  for (let i2 = named.length - 1; i2 >= 0; i2--) stack.push({ kind: "search", node: named[i2] });
+  stack.push({ kind: "directIdent", node: n });
+  stack.push({ kind: "selfIdent", node: n });
+  const declarator = n.childForFieldName("declarator");
+  if (declarator) stack.push({ kind: "search", node: declarator });
+  const name2 = n.childForFieldName("name");
+  if (name2) stack.push({ kind: "search", node: name2 });
+}
+function declDirect(n, L) {
   const direct = n.children.find((c) => L.ident.has(c.type));
-  if (direct) return direct.text;
-  for (const c of n.namedChildren) {
-    const name2 = declarationName(c, L);
-    if (name2) return name2;
+  return direct ? direct.text : null;
+}
+function declStep(stack, L) {
+  const it = stack.pop();
+  const n = it.node;
+  if (it.kind === "selfIdent") return L.ident.has(n.type) ? n.text : null;
+  if (it.kind === "directIdent") return declDirect(n, L);
+  pushSearchChildren(stack, n, L);
+  return null;
+}
+function declarationName(root, L) {
+  const stack = [{ kind: "search", node: root }];
+  while (stack.length) {
+    const name2 = declStep(stack, L);
+    if (name2 !== null) return name2;
   }
   return null;
 }
@@ -4185,31 +4225,60 @@ function spanSloc(sloc, start2, end) {
   for (let l = start2; l <= end; l++) if (sloc.has(l)) k++;
   return k;
 }
-function literalToken(nodeType2) {
-  const type = nodeType2.toLowerCase();
+function literalToken(nodeType) {
+  const type = nodeType.toLowerCase();
   if (type.includes("string") || type.includes("char") || type.includes("template")) return "$STR";
   if (type.includes("float")) return "$FLOAT";
   if (type.includes("bool") || type === "true" || type === "false") return "$BOOL";
   if (type.includes("null")) return "$NONE";
   return "$LIT";
 }
-function normalize(n, L, vars) {
+function normKids(n, L) {
+  return n.children.filter((c) => !L.comment.has(c.type));
+}
+function finishNorm(stack, value) {
+  stack.pop();
+  if (!stack.length) return value;
+  stack[stack.length - 1].parts.push(value);
+  return null;
+}
+function normDescend(stack) {
+  const f = stack[stack.length - 1];
+  const child = f.kids[f.i++];
+  stack.push({ node: child, kids: null, i: 0, parts: [] });
+  return null;
+}
+function normStep(stack, L, vars) {
+  const f = stack[stack.length - 1];
+  const n = f.node;
   if (L.ident.has(n.type)) {
     if (!vars.has(n.text)) vars.set(n.text, `$VAR${vars.size + 1}`);
-    return vars.get(n.text);
+    return finishNorm(stack, vars.get(n.text));
   }
-  if (L.literal.has(n.type)) return literalToken(n.type);
-  const kids = n.children.filter((c) => !L.comment.has(c.type));
-  if (!kids.length) return n.type;
-  return `${n.type}(${kids.map((c) => normalize(c, L, vars)).join(",")})`;
+  if (L.literal.has(n.type)) return finishNorm(stack, literalToken(n.type));
+  if (f.kids === null) f.kids = normKids(n, L);
+  if (f.i < f.kids.length) return normDescend(stack);
+  return finishNorm(stack, f.kids.length ? `${n.type}(${f.parts.join(",")})` : n.type);
 }
-function bodyContainers(n, L) {
-  const containers = n.children.filter((c) => L.body.has(c.type));
-  const body2 = n.childForFieldName("body");
-  if (body2 && !containers.some((c) => c.id === body2.id)) containers.unshift(body2);
-  for (const clause of n.children)
-    if (BODY_CLAUSES.has(clause.type)) containers.push(...bodyContainers(clause, L));
-  return containers;
+function normalize(root, L, vars) {
+  const stack = [{ node: root, kids: null, i: 0, parts: [] }];
+  let done = null;
+  while (done === null && stack.length) done = normStep(stack, L, vars);
+  return done === null ? "" : done;
+}
+function bodyContainers(root, L) {
+  const out2 = [];
+  const stack = [root];
+  while (stack.length) {
+    const n = stack.pop();
+    const containers = n.children.filter((c) => L.body.has(c.type));
+    const body2 = n.childForFieldName("body");
+    if (body2 && !containers.some((c) => c.id === body2.id)) containers.unshift(body2);
+    out2.push(...containers);
+    const clauses = n.children.filter((c) => BODY_CLAUSES.has(c.type));
+    for (let i2 = clauses.length - 1; i2 >= 0; i2--) stack.push(clauses[i2]);
+  }
+  return out2;
 }
 function bodyStatementCount(container, ctx) {
   return container.namedChildren.filter((s) => {
@@ -4301,7 +4370,7 @@ function langOf(file) {
 async function parseTree(file, src, L) {
   tsParser.setLanguage(L.language);
   const tree = tsParser.parse(src);
-  return { rootNode: tree.rootNode, unreadable: tree.rootNode.hasError ? unreadableShare(tree, src.length) : 0 };
+  return { tree, rootNode: tree.rootNode, unreadable: tree.rootNode.hasError ? unreadableShare(tree, src.length) : 0 };
 }
 async function load(file, langs) {
   let src;
@@ -4331,13 +4400,60 @@ function analyze({ file, L, src, tree }, result) {
   result.files.push({ file, sloc_lines: [...sloc].sort((a, b) => a - b) });
   visit({ file, L, sloc, functions: result.functions, clones: result.clones }, tree.rootNode);
 }
-async function main(files) {
+function readFilesJson(path) {
+  let text;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch (e) {
+    console.error(`analyze_generic.mjs: cannot read --files-json ${path}: ${String(e.message ?? e)}`);
+    process.exit(2);
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (e) {
+    console.error(`analyze_generic.mjs: --files-json ${path} is not valid JSON: ${String(e.message ?? e)}`);
+    process.exit(2);
+  }
+  if (!Array.isArray(parsed) || !parsed.every((f) => typeof f === "string")) {
+    console.error(`analyze_generic.mjs: --files-json ${path} must hold a JSON array of strings`);
+    process.exit(2);
+  }
+  return parsed;
+}
+function collectFiles(argv) {
+  const files = [];
+  for (let i2 = 0; i2 < argv.length; i2++) {
+    if (argv[i2] === "--files-json") {
+      if (i2 + 1 >= argv.length) {
+        console.error("analyze_generic.mjs: --files-json needs a path");
+        process.exit(2);
+      }
+      files.push(...readFilesJson(argv[++i2]));
+    } else {
+      files.push(argv[i2]);
+    }
+  }
+  return files;
+}
+async function main(argv) {
+  const files = collectFiles(argv);
   const result = { files: [], functions: [], clones: [], errors: [] };
   const wanted = new Set(files.map(langOf).filter(Boolean));
   const langs = await loadLanguages([...wanted]);
   for (let i2 = 0; i2 < files.length; i2 += PARSE_BATCH) {
     const loaded = await Promise.all(files.slice(i2, i2 + PARSE_BATCH).map((f) => load(f, langs)));
-    for (const item of loaded) item.tree ? analyze(item, result) : result.errors.push(item);
+    for (const item of loaded) {
+      if (!item.tree) {
+        result.errors.push(item);
+        continue;
+      }
+      try {
+        analyze(item, result);
+      } finally {
+        item.tree.tree.delete();
+      }
+    }
   }
   console.log(JSON.stringify(result));
 }
