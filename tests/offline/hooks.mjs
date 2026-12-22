@@ -1,5 +1,6 @@
 // Module resolve hook for the offline test mode (see register.mjs).
-const STUBS = {
+// STUBS is the single source of the mapping, shared with register.mjs.
+export const STUBS = {
   typebox: "stub-typebox.mjs",
   "@earendil-works/pi-tui": "stub-tui.mjs",
   "@earendil-works/pi-coding-agent": "stub-agent.mjs",
