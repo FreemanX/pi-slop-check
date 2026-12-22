@@ -1,86 +1,173 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="820" viewBox="0 0 1280 820" role="img" aria-label="slop architecture: pi extension and standalone analyzers to JSON report and text summary">
-  <rect width="1280" height="820" fill="#ffffff"/>
-  <g font-family="system-ui, -apple-system, Segoe UI, sans-serif" fill="#111827">
-    <text x="40" y="52" font-size="26" font-weight="700">slop: Pi extension + standalone analyzer</text>
-    <text x="40" y="78" font-size="14" fill="#4b5563">Static measurement of verbosity and structural erosion (SlopCodeBench metrics, scb-check rules)</text>
-
-    <!-- Entry points -->
-    <rect x="40" y="108" width="360" height="108" rx="10" fill="#eef2ff" stroke="#4f46e5" stroke-width="2"/>
-    <text x="60" y="136" font-size="15" font-weight="700">Pi extension</text>
-    <text x="60" y="160" font-size="13" font-family="ui-monospace, Menlo, Consolas, monospace">/slop [commit | path | file...]</text>
-    <text x="60" y="182" font-size="13" font-family="ui-monospace, Menlo, Consolas, monospace">measure_slop tool (params)</text>
-    <text x="60" y="202" font-size="12" fill="#4b5563">extensions/slop/index.ts</text>
-
-    <rect x="440" y="108" width="360" height="108" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="2"/>
-    <text x="460" y="136" font-size="15" font-weight="700">Standalone analyzers</text>
-    <text x="460" y="160" font-size="13" font-family="ui-monospace, Menlo, Consolas, monospace">analyze.py --json</text>
-    <text x="460" y="182" font-size="13" font-family="ui-monospace, Menlo, Consolas, monospace">analyze_generic.mjs / .bundle.mjs</text>
-    <text x="460" y="202" font-size="12" fill="#4b5563">same JSON schema for both</text>
-
-    <rect x="840" y="108" width="400" height="108" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
-    <text x="860" y="136" font-size="15" font-weight="700">Scope resolution</text>
-    <text x="860" y="160" font-size="13">commit hash (git diff-tree vs first parent)</text>
-    <text x="860" y="182" font-size="13">directory scan (max 5000 files) or named files</text>
-    <text x="860" y="202" font-size="12" fill="#4b5563">tests and generated files skipped by default</text>
-
-    <path d="M220 216 L220 246 L640 246 L640 216" fill="none" stroke="#6b7280" stroke-width="2"/>
-    <line x1="640" y1="280" x2="640" y2="300" stroke="#6b7280" stroke-width="2"/>
-    <polygon points="640,308 634,298 646,298" fill="#6b7280"/>
-
-    <!-- Language dispatch -->
-    <rect x="40" y="310" width="570" height="140" rx="10" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2"/>
-    <text x="60" y="338" font-size="15" font-weight="700">Python path</text>
-    <text x="60" y="362" font-size="13" font-family="ui-monospace, Menlo, Consolas, monospace">extensions/slop/analyze.py</text>
-    <text x="60" y="384" font-size="13">stdlib ast + tokenize: CC, cog, SLOC, clones</text>
-    <text x="60" y="406" font-size="13">ast-grep rules: resources/slop_rules/*.yaml</text>
-    <text x="60" y="428" font-size="12" fill="#4b5563">LCOV coverage, CRAP, near-duplicate units, mutation sites</text>
-
-    <rect x="650" y="310" width="590" height="140" rx="10" fill="#eff6ff" stroke="#2563eb" stroke-width="2"/>
-    <text x="670" y="338" font-size="15" font-weight="700">Tree-sitter path: TypeScript/TSX, JavaScript/JSX, C/C++, Rust</text>
-    <text x="670" y="362" font-size="13" font-family="ui-monospace, Menlo, Consolas, monospace">extensions/slop/analyze_generic.bundle.mjs</text>
-    <text x="670" y="384" font-size="13">generic walker + per-language tables (port of scb-check generic.py)</text>
-    <text x="670" y="406" font-size="13">WASM grammars: resources/grammars/*.wasm (pinned in VERSIONS)</text>
-    <text x="670" y="428" font-size="12" fill="#4b5563">web-tree-sitter runtime; no native build</text>
-
-    <line x1="640" y1="450" x2="640" y2="472" stroke="#6b7280" stroke-width="2"/>
-    <polygon points="640,480 634,470 646,470" fill="#6b7280"/>
-
-    <!-- Measurement -->
-    <rect x="40" y="482" width="1200" height="96" rx="10" fill="#f9fafb" stroke="#374151" stroke-width="2"/>
-    <text x="60" y="510" font-size="15" font-weight="700">Per-file measurement</text>
-    <text x="60" y="534" font-size="13">SLOC, CC, cognitive complexity, clone SLOC, slop-rule flagged SLOC, trivial wrappers, functions[]</text>
-    <text x="60" y="558" font-size="13">Scoring port of scb-check/reporting/score.py: verbosity, erosion, cog erosion; verdict GOOD / WATCH / BAD</text>
-
-    <line x1="640" y1="578" x2="640" y2="600" stroke="#6b7280" stroke-width="2"/>
-    <polygon points="640,608 634,598 646,598" fill="#6b7280"/>
-
-    <!-- Reference lines -->
-    <rect x="40" y="610" width="1200" height="74" rx="10" fill="#fdf2f8" stroke="#be185d" stroke-width="2"/>
-    <text x="60" y="638" font-size="15" font-weight="700">Reference lines (optional evidence, no pass/fail gates)</text>
-    <text x="60" y="662" font-size="13">CRAP per function (LCOV coverage) | near-duplicate pairs (Jaccard 0.8) | mutation sites (opt-in, temp overlay)</text>
-
-    <line x1="640" y1="684" x2="640" y2="706" stroke="#6b7280" stroke-width="2"/>
-    <polygon points="640,714 634,704 646,704" fill="#6b7280"/>
-
-    <!-- Outputs -->
-    <rect x="40" y="716" width="285" height="86" rx="10" fill="#ecfeff" stroke="#0891b2" stroke-width="2"/>
-    <text x="56" y="742" font-size="13" font-weight="700">Text summary</text>
-    <text x="56" y="762" font-size="12">verdict, top files, top functions,</text>
-    <text x="56" y="780" font-size="12">reference lines, json: path</text>
-
-    <rect x="345" y="716" width="315" height="86" rx="10" fill="#ecfeff" stroke="#0891b2" stroke-width="2"/>
-    <text x="361" y="742" font-size="13" font-weight="700">Full JSON report</text>
-    <text x="361" y="762" font-size="11.5" font-family="ui-monospace, Menlo, Consolas, monospace">$TMPDIR/pi-slop-&lt;uid&gt;/slop-*.json</text>
-    <text x="361" y="780" font-size="12">files[], functions[], reference{}</text>
-
-    <rect x="680" y="716" width="265" height="86" rx="10" fill="#ecfeff" stroke="#0891b2" stroke-width="2"/>
-    <text x="696" y="742" font-size="13" font-weight="700">Markdown report</text>
-    <text x="696" y="762" font-size="12">--to-file [report.md]</text>
-    <text x="696" y="780" font-size="12">self-contained, explains scores</text>
-
-    <rect x="965" y="716" width="275" height="86" rx="10" fill="#ecfeff" stroke="#0891b2" stroke-width="2"/>
-    <text x="981" y="742" font-size="13" font-weight="700">TUI feedback</text>
-    <text x="981" y="762" font-size="12">5 progress stages, colored bands,</text>
-    <text x="981" y="780" font-size="12">Esc cancels subprocesses</text>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800" role="img" aria-label="slop architecture: entry points feed a scope resolver, which forks into a Python lane and a tree-sitter lane; both merge into a solid verdict layer with a three-band threshold gauge, beside a dashed advisory reference layer; three outputs: text, JSON and Markdown">
+<title>slop architecture</title>
+<desc>Entry points (slash-slop CLI and the measure_slop tool) feed a scope resolver that skips tests and generated files, then fork into a Python lane (analyze.py with stdlib AST, ast-grep rules, wrapper detection) and a tree-sitter lane (analyze_generic.bundle.mjs with WASM grammars). Both merge into a solid verdict layer that computes verbosity, erosion and cognitive erosion against three-band thresholds (0.05/0.15 and 0.30/0.60) and takes the worst band as GOOD, WATCH or BAD. A dashed, Python-only reference layer adds CRAP, near-duplicates and opt-in mutation without altering the verdict. Outputs are a TUI or text summary, a full JSON report and a Markdown report.</desc>
+<rect x="0" y="0" width="1200" height="800" fill="#ffffff"/>
+<rect x="6" y="6" width="1188" height="788" rx="18" fill="#ffffff" stroke="#e5e7eb" stroke-width="1.5"/>
+<text x="40" y="47" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="23" fill="#0f172a" font-weight="700">slop architecture</text>
+<text x="40" y="69" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="12.5" fill="#64748b" font-weight="400">Static measurement of verbosity, erosion and cognitive erosion</text>
+<line x1="760" y1="40" x2="812" y2="40" stroke="#475569" stroke-width="2.4" stroke-linecap="round"/>
+<polygon points="822,40 812,35.4 812,44.6" fill="#475569"/>
+<text x="830" y="44" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="11.5" fill="#475569" font-weight="400">verdict path</text>
+<line x1="760" y1="64" x2="812" y2="64" stroke="#d97706" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="7 5"/>
+<polygon points="822,64 812,59.4 812,68.6" fill="#d97706"/>
+<text x="830" y="68" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="11.5" fill="#d97706" font-weight="400">advisory path · Python-only</text>
+<text x="44" y="88" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="10.5" fill="#94a3b8" font-weight="700" letter-spacing="1.4">ENTRY POINTS</text>
+<text x="1156" y="88" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="10.5" fill="#94a3b8" font-weight="400" text-anchor="end">extensions/slop/index.ts</text>
+<rect x="40" y="94" width="1120" height="128" rx="16" fill="#f8fafc" stroke="#e6ebf1" stroke-width="1.2"/>
+<rect x="64" y="110" width="430" height="40" rx="10" fill="#ffffff" stroke="#4f46e5" stroke-width="1.5"/>
+<g><rect x="76" y="120" width="20" height="20" rx="4.8" fill="none" stroke="#4f46e5" stroke-width="1.5"/><path d="M81.2,126.4 l4,3.6 l-4,3.6" fill="none" stroke="#4f46e5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><line x1="86.8" y1="133.6" x2="91.2" y2="133.6" stroke="#4f46e5" stroke-width="1.5" stroke-linecap="round"/></g>
+<text x="106" y="128" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="13" fill="#0f172a" font-weight="700">Human CLI</text>
+<text x="106" y="143" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="10.5" fill="#475569" font-weight="400">/slop [commit | path | file...]</text>
+<rect x="64" y="160" width="430" height="40" rx="10" fill="#ffffff" stroke="#4f46e5" stroke-width="1.5"/>
+<g><rect x="79.6" y="173.6" width="12.8" height="12.8" rx="2.8" fill="none" stroke="#4f46e5" stroke-width="1.5"/><rect x="83.6" y="177.6" width="4.8" height="4.8" fill="#4f46e5"/>
+<line x1="77.2" y1="176.4" x2="79.6" y2="176.4" stroke="#4f46e5" stroke-width="1.5" stroke-linecap="round"/><line x1="92.4" y1="176.4" x2="94.8" y2="176.4" stroke="#4f46e5" stroke-width="1.5" stroke-linecap="round"/>
+<line x1="77.2" y1="183.6" x2="79.6" y2="183.6" stroke="#4f46e5" stroke-width="1.5" stroke-linecap="round"/><line x1="92.4" y1="183.6" x2="94.8" y2="183.6" stroke="#4f46e5" stroke-width="1.5" stroke-linecap="round"/>
+</g>
+<text x="106" y="178" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="13" fill="#0f172a" font-weight="700">Agent tool</text>
+<text x="106" y="193" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="10.5" fill="#475569" font-weight="400">measure_slop</text>
+<line x1="494" y1="130" x2="536" y2="130" stroke="#475569" stroke-width="2" stroke-linecap="round"/>
+<line x1="494" y1="180" x2="536" y2="180" stroke="#475569" stroke-width="2" stroke-linecap="round"/>
+<line x1="536" y1="130" x2="536" y2="180" stroke="#475569" stroke-width="2" stroke-linecap="round"/>
+<line x1="536" y1="155" x2="591.5" y2="155" stroke="#475569" stroke-width="2" stroke-linecap="round"/>
+<polygon points="600,155 591,150.4 591,159.6" fill="#475569"/>
+<rect x="600" y="107" width="536" height="96" rx="12" fill="#ffffff" stroke="#4f46e5" stroke-width="1.8"/>
+<g><path d="M620,123 H640 L632,132.6 V139 H628 V132.6 Z" fill="none" stroke="#4f46e5" stroke-width="1.5" stroke-linejoin="round"/></g>
+<text x="648" y="138" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="14.5" fill="#0f172a" font-weight="700">Scope Resolver</text>
+<rect x="648" y="150" width="104.58" height="24" rx="12" fill="#fff" stroke="#c7d2fe" stroke-width="1.2"/>
+<text x="660" y="166" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="11" fill="#3730a3" font-weight="600">commit</text>
+<text x="705.93" y="166" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="10.5" fill="#64748b" font-weight="400">git diff</text>
+<rect x="762.58" y="150" width="88.185" height="24" rx="12" fill="#fff" stroke="#c7d2fe" stroke-width="1.2"/>
+<text x="774.58" y="166" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="11" fill="#3730a3" font-weight="600">dir</text>
+<text x="800.545" y="166" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="10.5" fill="#64748b" font-weight="400">≤ 5,000</text>
+<rect x="860.765" y="150" width="57.275" height="24" rx="12" fill="#fff" stroke="#c7d2fe" stroke-width="1.2"/>
+<text x="872.765" y="166" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="11" fill="#3730a3" font-weight="600">files</text>
+<rect x="960.898" y="150" width="151.102" height="24" rx="12" fill="#f1f5f9" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="972.898" y="166" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="10.5" fill="#64748b" font-weight="400">skips tests · </text>
+<text x="1036.48" y="166" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="10.5" fill="#475569" font-weight="600">@generated</text>
+<line x1="868" y1="203" x2="868" y2="238" stroke="#475569" stroke-width="2" stroke-linecap="round"/>
+<line x1="316" y1="238" x2="884" y2="238" stroke="#475569" stroke-width="2" stroke-linecap="round"/>
+<line x1="316" y1="238" x2="316" y2="245.5" stroke="#475569" stroke-width="2" stroke-linecap="round"/>
+<polygon points="316,254 311.4,245 320.6,245" fill="#475569"/>
+<line x1="884" y1="238" x2="884" y2="245.5" stroke="#475569" stroke-width="2" stroke-linecap="round"/>
+<polygon points="884,254 879.4,245 888.6,245" fill="#475569"/>
+<text x="44" y="248" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="10.5" fill="#94a3b8" font-weight="700" letter-spacing="1.4">PARALLEL LANGUAGE FORK</text>
+<rect x="40" y="254" width="552" height="212" rx="16" fill="#eef2ff" stroke="#818cf8" stroke-width="1.5"/>
+<g><rect x="60" y="272" width="22" height="22" rx="5.28" fill="none" stroke="#4f46e5" stroke-width="1.5"/><path d="M69.24,278.6 l-3.52,4.4 l3.52,4.4" fill="none" stroke="#4f46e5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M72.76,278.6 l3.52,4.4 l-3.52,4.4" fill="none" stroke="#4f46e5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></g>
+<text x="92" y="290" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="14" fill="#0f172a" font-weight="700">Python lane</text>
+<text x="572" y="290" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="11" fill="#4f46e5" font-weight="400" text-anchor="end">python3 3.9+</text>
+<rect x="60" y="306" width="512" height="42" rx="8" fill="#ffffff" stroke="#c7d2fe" stroke-width="1.1"/>
+<text x="76" y="332" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="12" fill="#0f172a" font-weight="600">analyze.py</text>
+<text x="556" y="332" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="11" fill="#64748b" font-weight="400" text-anchor="end">stdlib AST</text>
+<rect x="60" y="357" width="512" height="42" rx="8" fill="#ffffff" stroke="#c7d2fe" stroke-width="1.1"/>
+<text x="76" y="383" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="12" fill="#0f172a" font-weight="600">ast-grep</text>
+<text x="556" y="383" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="11" fill="#64748b" font-weight="400" text-anchor="end">197 rules</text>
+<rect x="60" y="408" width="512" height="42" rx="8" fill="#ffffff" stroke="#c7d2fe" stroke-width="1.1"/>
+<text x="76" y="434" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="12.5" fill="#0f172a" font-weight="600">trivial wrappers</text>
+<text x="556" y="434" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="11" fill="#64748b" font-weight="400" text-anchor="end">structural SLOC</text>
+<rect x="608" y="254" width="552" height="212" rx="16" fill="#ecfeff" stroke="#67e8f9" stroke-width="1.5"/>
+<g stroke="#0891b2" stroke-width="1.5" stroke-linecap="round" fill="none"><line x1="634.6" y1="275.96" x2="634.6" y2="290.48"/><path d="M634.6,281.68 H641.64 V277.72"/><path d="M634.6,286.52 H641.64 V290.04"/></g><circle cx="634.6" cy="290.92" r="1.98" fill="#0891b2"/><circle cx="642.08" cy="277.28" r="1.98" fill="#0891b2"/><circle cx="642.08" cy="290.48" r="1.98" fill="#0891b2"/>
+<text x="660" y="290" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="14" fill="#0f172a" font-weight="700">Tree-sitter lane</text>
+<text x="1140" y="290" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="11" fill="#0e7490" font-weight="400" text-anchor="end">web-tree-sitter</text>
+<rect x="628" y="306" width="512" height="42" rx="8" fill="#ffffff" stroke="#a5f3fc" stroke-width="1.1"/>
+<text x="644" y="332" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="12" fill="#0f172a" font-weight="600">analyze_generic.bundle.mjs</text>
+<text x="1124" y="332" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="11" fill="#64748b" font-weight="400" text-anchor="end">generic walker</text>
+<rect x="628" y="357" width="512" height="93" rx="8" fill="#ffffff" stroke="#a5f3fc" stroke-width="1.1"/>
+<text x="644" y="383" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="11.5" fill="#0e7490" font-weight="600">WASM grammars</text>
+<text x="1124" y="383" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="10" fill="#64748b" font-weight="400" text-anchor="end">resources/grammars/*.wasm</text>
+<rect x="644" y="397" width="63.93" height="28" rx="14" fill="#ecfeff" stroke="#67e8f9" stroke-width="1.2"/>
+<text x="675.965" y="415" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="11" fill="#0e7490" font-weight="600" text-anchor="middle">TS/TSX</text>
+<rect x="717.93" y="397" width="63.93" height="28" rx="14" fill="#ecfeff" stroke="#67e8f9" stroke-width="1.2"/>
+<text x="749.895" y="415" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="11" fill="#0e7490" font-weight="600" text-anchor="middle">JS/JSX</text>
+<rect x="791.86" y="397" width="57.275" height="28" rx="14" fill="#ecfeff" stroke="#67e8f9" stroke-width="1.2"/>
+<text x="820.498" y="415" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="11" fill="#0e7490" font-weight="600" text-anchor="middle">C/C++</text>
+<rect x="859.135" y="397" width="50.62" height="28" rx="14" fill="#ecfeff" stroke="#67e8f9" stroke-width="1.2"/>
+<text x="884.445" y="415" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="11" fill="#0e7490" font-weight="600" text-anchor="middle">Rust</text>
+<line x1="316" y1="466" x2="316" y2="482" stroke="#475569" stroke-width="2" stroke-linecap="round"/>
+<line x1="884" y1="466" x2="884" y2="482" stroke="#475569" stroke-width="2" stroke-linecap="round"/>
+<line x1="316" y1="482" x2="884" y2="482" stroke="#475569" stroke-width="2" stroke-linecap="round"/>
+<line x1="380" y1="482" x2="380" y2="511.5" stroke="#475569" stroke-width="2" stroke-linecap="round"/>
+<polygon points="380,520 375.4,511 384.6,511" fill="#475569"/>
+<line x1="500" y1="466" x2="500" y2="498" stroke="#d97706" stroke-width="2" stroke-linecap="round" stroke-dasharray="7 5"/>
+<line x1="500" y1="498" x2="948" y2="498" stroke="#d97706" stroke-width="2" stroke-linecap="round" stroke-dasharray="7 5"/>
+<line x1="948" y1="498" x2="948" y2="511.5" stroke="#d97706" stroke-width="2" stroke-linecap="round"/>
+<polygon points="948,520 943.4,511 952.6,511" fill="#d97706"/>
+<text x="44" y="512" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="10.5" fill="#94a3b8" font-weight="700" letter-spacing="1.4">TWO-LAYER EVALUATION</text>
+<rect x="40" y="520" width="680" height="168" rx="16" fill="#ffffff" stroke="#1e293b" stroke-width="2"/>
+<g><line x1="64" y1="551.2" x2="84" y2="551.2" stroke="#0f172a" stroke-width="1.5" stroke-linecap="round"/>
+<rect x="64" y="544.4" width="4" height="6.8" rx="1.2" fill="#0f172a"/>
+<rect x="70" y="539.6" width="4" height="11.6" rx="1.2" fill="#0f172a"/>
+<rect x="76" y="534.8" width="4" height="16.4" rx="1.2" fill="#0f172a"/>
+</g>
+<text x="94" y="551" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="14.5" fill="#0f172a" font-weight="700">Verdict Layer</text>
+<text x="524" y="550" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="10.5" fill="#64748b" font-weight="400" text-anchor="end">worst band</text>
+<rect x="532" y="536" width="50" height="18" rx="9" fill="#dcfce7" stroke="#16a34a" stroke-width="1.2"/>
+<text x="557" y="548.42" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="9.5" fill="#15803d" font-weight="700" text-anchor="middle" letter-spacing="0.2">GOOD</text>
+<rect x="588" y="536" width="58" height="18" rx="9" fill="#ffedd5" stroke="#f97316" stroke-width="1.2"/>
+<text x="617" y="548.42" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="9.5" fill="#c2410c" font-weight="700" text-anchor="middle" letter-spacing="0.2">WATCH</text>
+<rect x="652" y="536" width="44" height="18" rx="9" fill="#fee2e2" stroke="#dc2626" stroke-width="1.2"/>
+<text x="674" y="548.42" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="9.5" fill="#b91c1c" font-weight="700" text-anchor="middle" letter-spacing="0.2">BAD</text>
+<text x="64" y="591" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="12" fill="#334155" font-weight="600">verbosity</text>
+<clipPath id="gA"><rect x="176" y="570" width="520" height="22" rx="11"/></clipPath>
+<rect x="176" y="570" width="105" height="22" fill="#16a34a" clip-path="url(#gA)"/>
+<rect x="280" y="570" width="209" height="22" fill="#f97316" clip-path="url(#gA)"/>
+<rect x="488" y="570" width="209" height="22" fill="#dc2626" clip-path="url(#gA)"/>
+<text x="228" y="608" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="11" fill="#64748b" font-weight="600" text-anchor="middle">&lt; 0.05</text>
+<text x="384" y="608" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="11" fill="#64748b" font-weight="600" text-anchor="middle">0.05 – 0.15</text>
+<text x="592" y="608" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="11" fill="#64748b" font-weight="600" text-anchor="middle">≥ 0.15</text>
+<line x1="280" y1="570" x2="280" y2="592" stroke="#ffffff" stroke-width="2"/>
+<line x1="488" y1="570" x2="488" y2="592" stroke="#ffffff" stroke-width="2"/>
+<text x="64" y="663" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="12" fill="#334155" font-weight="600">erosion · cog</text>
+<clipPath id="gB"><rect x="176" y="642" width="520" height="22" rx="11"/></clipPath>
+<rect x="176" y="642" width="174.333" height="22" fill="#16a34a" clip-path="url(#gB)"/>
+<rect x="349.333" y="642" width="174.333" height="22" fill="#f97316" clip-path="url(#gB)"/>
+<rect x="522.667" y="642" width="174.333" height="22" fill="#dc2626" clip-path="url(#gB)"/>
+<text x="262.667" y="680" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="11" fill="#64748b" font-weight="600" text-anchor="middle">&lt; 0.30</text>
+<text x="436" y="680" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="11" fill="#64748b" font-weight="600" text-anchor="middle">0.30 – 0.60</text>
+<text x="609.333" y="680" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="11" fill="#64748b" font-weight="600" text-anchor="middle">≥ 0.60</text>
+<line x1="349.333" y1="642" x2="349.333" y2="664" stroke="#ffffff" stroke-width="2"/>
+<line x1="522.667" y1="642" x2="522.667" y2="664" stroke="#ffffff" stroke-width="2"/>
+<rect x="736" y="520" width="424" height="168" rx="16" fill="#fffbeb" stroke="#d97706" stroke-width="1.8" stroke-dasharray="7 5"/>
+<g><circle cx="770" cy="544" r="8.4" fill="none" stroke="#d97706" stroke-width="1.5" stroke-dasharray="3 2.6"/><circle cx="770" cy="542" r="1.4" fill="#d97706"/><line x1="770" y1="545" x2="770" y2="548.4" stroke="#d97706" stroke-width="1.5" stroke-linecap="round"/></g>
+<text x="790" y="551" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="14.5" fill="#92400e" font-weight="700">Reference Layer</text>
+<text x="760" y="570" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="10.5" fill="#d97706" font-weight="400">advisory · Python-only · never alters verdict</text>
+<rect x="760" y="576" width="376" height="28" rx="8" fill="#ffffff" stroke="#fcd34d" stroke-width="1.1"/>
+<text x="774" y="595" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="11" fill="#0f172a" font-weight="600">CRAP</text>
+<text x="1122" y="595" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="10.5" fill="#64748b" font-weight="400" text-anchor="end">LCOV · --coverage-command</text>
+<rect x="760" y="612" width="376" height="28" rx="8" fill="#ffffff" stroke="#fcd34d" stroke-width="1.1"/>
+<text x="774" y="631" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="11" fill="#0f172a" font-weight="600">Near-dups</text>
+<text x="1122" y="631" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="10.5" fill="#64748b" font-weight="400" text-anchor="end">Jaccard ≥ 0.8</text>
+<rect x="760" y="648" width="376" height="28" rx="8" fill="#ffffff" stroke="#fcd34d" stroke-width="1.1"/>
+<text x="774" y="667" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="11" fill="#0f172a" font-weight="600">Mutation</text>
+<text x="1122" y="667" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="10.5" fill="#64748b" font-weight="400" text-anchor="end">opt-in overlay</text>
+<text x="44" y="708" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="10.5" fill="#94a3b8" font-weight="700" letter-spacing="1.4">OUTPUTS</text>
+<line x1="380" y1="688" x2="380" y2="700" stroke="#475569" stroke-width="2" stroke-linecap="round"/>
+<line x1="948" y1="688" x2="948" y2="700" stroke="#d97706" stroke-width="2" stroke-linecap="round" stroke-dasharray="7 5"/>
+<line x1="220" y1="700" x2="980" y2="700" stroke="#475569" stroke-width="2" stroke-linecap="round"/>
+<circle cx="380" cy="700" r="3" fill="#475569"/>
+<circle cx="948" cy="700" r="3" fill="#d97706"/>
+<line x1="220" y1="700" x2="220" y2="707.5" stroke="#475569" stroke-width="2" stroke-linecap="round"/>
+<polygon points="220,716 215.4,707 224.6,707" fill="#475569"/>
+<line x1="600" y1="700" x2="600" y2="707.5" stroke="#475569" stroke-width="2" stroke-linecap="round"/>
+<polygon points="600,716 595.4,707 604.6,707" fill="#475569"/>
+<line x1="980" y1="700" x2="980" y2="707.5" stroke="#475569" stroke-width="2" stroke-linecap="round"/>
+<polygon points="980,716 975.4,707 984.6,707" fill="#475569"/>
+<rect x="40" y="716" width="360" height="66" rx="12" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.4"/>
+<g><rect x="56" y="737" width="22" height="22" rx="5.28" fill="none" stroke="#0f766e" stroke-width="1.5"/><path d="M61.72,744.04 l4.4,3.96 l-4.4,3.96" fill="none" stroke="#0f766e" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><line x1="67.88" y1="751.96" x2="72.72" y2="751.96" stroke="#0f766e" stroke-width="1.5" stroke-linecap="round"/></g>
+<text x="88" y="745" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="13" fill="#0f172a" font-weight="700">TUI / text</text>
+<text x="88" y="764" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="10.5" fill="#475569" font-weight="400">verdict · --top-n N</text>
+<rect x="420" y="716" width="360" height="66" rx="12" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.4"/>
+<g><path d="M439.52,739.2 H450.08 L454.92,744.04 V756.8 H439.52 Z" fill="none" stroke="#0f766e" stroke-width="1.5" stroke-linejoin="round"/><path d="M450.08,739.2 V744.04 H454.92" fill="none" stroke="#0f766e" stroke-width="1.5" stroke-linejoin="round"/>
+<text x="447.22" y="752.84" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="7.48" fill="#0f766e" text-anchor="middle">{ }</text>
+</g>
+<text x="468" y="745" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="13" fill="#0f172a" font-weight="700">Full JSON</text>
+<text x="468" y="764" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="10.5" fill="#475569" font-weight="400">$TMPDIR/pi-slop-&lt;uid&gt;/</text>
+<rect x="628" y="749" width="46" height="20" rx="10" fill="#ccfbf1" stroke="#0d9488" stroke-width="1.2"/>
+<text x="651" y="762.42" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="9.5" fill="#115e59" font-weight="700" text-anchor="middle" letter-spacing="0.2">0600</text>
+<rect x="800" y="716" width="360" height="66" rx="12" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.4"/>
+<g><path d="M819.52,739.2 H830.08 L834.92,744.04 V756.8 H819.52 Z" fill="none" stroke="#0f766e" stroke-width="1.5" stroke-linejoin="round"/><path d="M830.08,739.2 V744.04 H834.92" fill="none" stroke="#0f766e" stroke-width="1.5" stroke-linejoin="round"/>
+<line x1="822.6" y1="748" x2="831.84" y2="748" stroke="#0f766e" stroke-width="1.4" stroke-linecap="round"/><line x1="822.6" y1="751.52" x2="829.2" y2="751.52" stroke="#0f766e" stroke-width="1.4" stroke-linecap="round"/>
+</g>
+<text x="848" y="745" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="13" fill="#0f172a" font-weight="700">Markdown</text>
+<text x="848" y="764" font-family='ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace' font-size="10.5" fill="#475569" font-weight="400">--to-file</text>
+<text x="913.173" y="764" font-family='system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' font-size="10.5" fill="#64748b" font-weight="400">self-contained</text>
 </svg>
