@@ -144,34 +144,51 @@ function cyclomatic(node, L) {
   return cc;
 }
 
+/** One DFS step for cogOf: a jump scores 1 without descending, otherwise
+ *  descend into the next child, else finish the node. */
+function cogStep(stack, L) {
+  const f = stack[stack.length - 1];
+  if (f.i === 0 && L.jump.has(f.node.type)) return cogJump(stack);
+  if (f.i < f.node.children.length) return cogDescend(stack, L);
+  return cogFinish(stack, L);
+}
+
+/** A jump scores 1 and its children are never visited; nothing left -> value. */
+function cogJump(stack) {
+  stack.pop();
+  if (!stack.length) return 1;
+  stack[stack.length - 1].sum += 1;
+  return null;
+}
+
+/** Push the next child, carrying the nesting depth a flow break adds. */
+function cogDescend(stack, L) {
+  const f = stack[stack.length - 1];
+  const flowBreak = L.branch.has(f.node.type) || L.loop.has(f.node.type);
+  const child = f.node.children[f.i++];
+  stack.push({ node: child, depth: flowBreak ? f.depth + 1 : f.depth, i: 0, sum: 0 });
+  return null;
+}
+
+/** Finish the top node from its children's sum; nothing left -> value. */
+function cogFinish(stack, L) {
+  const f = stack.pop();
+  const flowBreak = L.branch.has(f.node.type) || L.loop.has(f.node.type);
+  const value = flowBreak
+    ? 1 + f.depth + f.sum
+    : isBoolOp(f.node, L) ? 1 + f.sum : f.sum;
+  if (!stack.length) return value;
+  stack[stack.length - 1].sum += value;
+  return null;
+}
+
 /** Upstream _cognitive_for_node: jumps score 1 without descending. Iterative:
  *  a 5,000-term expression must not overflow the JS call stack. */
 function cogOf(root, rootDepth, L) {
   const stack = [{ node: root, depth: rootDepth, i: 0, sum: 0 }];
-  while (stack.length) {
-    const f = stack[stack.length - 1];
-    const n = f.node;
-    // A jump scores 1 and its children are never visited.
-    if (f.i === 0 && L.jump.has(n.type)) {
-      stack.pop();
-      if (!stack.length) return 1;
-      stack[stack.length - 1].sum += 1;
-      continue;
-    }
-    const flowBreak = L.branch.has(n.type) || L.loop.has(n.type);
-    if (f.i < n.children.length) {
-      const c = n.children[f.i++];
-      stack.push({ node: c, depth: flowBreak ? f.depth + 1 : f.depth, i: 0, sum: 0 });
-      continue;
-    }
-    stack.pop();
-    const value = flowBreak
-      ? 1 + f.depth + f.sum
-      : isBoolOp(n, L) ? 1 + f.sum : f.sum;
-    if (!stack.length) return value;
-    stack[stack.length - 1].sum += value;
-  }
-  return 0;
+  let done = null;
+  while (done === null && stack.length) done = cogStep(stack, L);
+  return done === null ? 0 : done;
 }
 
 function cognitive(node, L) {
@@ -214,32 +231,45 @@ function slocLines(tree, L, lines) {
   return out;
 }
 
+/** Push one search node's work in priority order (name field, declarator
+ *  field, self, direct identifier child, named children) so the stack pops
+ *  the most preferred candidate first. */
+function pushSearchChildren(stack, n, L) {
+  const named = n.namedChildren;
+  for (let i = named.length - 1; i >= 0; i--) stack.push({ kind: "search", node: named[i] });
+  stack.push({ kind: "directIdent", node: n });
+  stack.push({ kind: "selfIdent", node: n });
+  const declarator = n.childForFieldName("declarator");
+  if (declarator) stack.push({ kind: "search", node: declarator });
+  const name = n.childForFieldName("name");
+  if (name) stack.push({ kind: "search", node: name });
+}
+
+/** The first identifier child of n, or null. */
+function declDirect(n, L) {
+  const direct = n.children.find((c) => L.ident.has(c.type));
+  return direct ? direct.text : null;
+}
+
+/** One first-match DFS step; null means keep searching. */
+function declStep(stack, L) {
+  const it = stack.pop();
+  const n = it.node;
+  if (it.kind === "selfIdent") return L.ident.has(n.type) ? n.text : null;
+  if (it.kind === "directIdent") return declDirect(n, L);
+  pushSearchChildren(stack, n, L);
+  return null;
+}
+
 /** Upstream _declaration_name: the name / declarator fields first, then an
- *  identifier child, then the first named child that yields a name. */
+ *  identifier child, then the first named child that yields a name. Iterative
+ *  first-match DFS: name field, declarator field, self, direct identifier
+ *  child, then named children in order. */
 function declarationName(root, L) {
-  // Iterative first-match DFS over the same priority: name field, declarator
-  // field, self, direct identifier child, then named children in order.
   const stack = [{ kind: "search", node: root }];
   while (stack.length) {
-    const it = stack.pop();
-    const n = it.node;
-    if (it.kind === "selfIdent") {
-      if (L.ident.has(n.type)) return n.text;
-      continue;
-    }
-    if (it.kind === "directIdent") {
-      const direct = n.children.find((c) => L.ident.has(c.type));
-      if (direct) return direct.text;
-      continue;
-    }
-    const named = n.namedChildren;
-    for (let i = named.length - 1; i >= 0; i--) stack.push({ kind: "search", node: named[i] });
-    stack.push({ kind: "directIdent", node: n });
-    stack.push({ kind: "selfIdent", node: n });
-    const declarator = n.childForFieldName("declarator");
-    if (declarator) stack.push({ kind: "search", node: declarator });
-    const name = n.childForFieldName("name");
-    if (name) stack.push({ kind: "search", node: name });
+    const name = declStep(stack, L);
+    if (name !== null) return name;
   }
   return null;
 }
@@ -281,40 +311,48 @@ function literalToken(nodeType) {
   return "$LIT";
 }
 
-function normalize(root, L, vars) {
-  // Iterative post-order: identifiers still take their $VAR number in
-  // left-to-right order (only leaves assign, and leaf order is the same).
-  const kidsOf = (n) => n.children.filter((c) => !L.comment.has(c.type));
-  const stack = [{ node: root, kids: kidsOf(root), i: 0, parts: [] }];
-  const finish = (value) => {
-    stack.pop();
-    if (!stack.length) return value;
-    stack[stack.length - 1].parts.push(value);
-    return null;
-  };
-  while (stack.length) {
-    const f = stack[stack.length - 1];
-    const n = f.node;
-    if (L.ident.has(n.type)) {
-      if (!vars.has(n.text)) vars.set(n.text, `$VAR${vars.size + 1}`);
-      const done = finish(vars.get(n.text));
-      if (done !== null) return done;
-      continue;
-    }
-    if (L.literal.has(n.type)) {
-      const done = finish(literalToken(n.type));
-      if (done !== null) return done;
-      continue;
-    }
-    if (f.i < f.kids.length) {
-      const c = f.kids[f.i++];
-      stack.push({ node: c, kids: kidsOf(c), i: 0, parts: [] });
-      continue;
-    }
-    const done = finish(f.kids.length ? `${n.type}(${f.parts.join(",")})` : n.type);
-    if (done !== null) return done;
+/** Non-comment children of a node; computed lazily because ident/literal
+ *  leaves return before they are ever needed. */
+function normKids(n, L) {
+  return n.children.filter((c) => !L.comment.has(c.type));
+}
+
+/** Pop the top frame, handing its value to the parent; nothing left -> value. */
+function finishNorm(stack, value) {
+  stack.pop();
+  if (!stack.length) return value;
+  stack[stack.length - 1].parts.push(value);
+  return null;
+}
+
+/** Push the next child frame (its kids resolve on first descent). */
+function normDescend(stack) {
+  const f = stack[stack.length - 1];
+  const child = f.kids[f.i++];
+  stack.push({ node: child, kids: null, i: 0, parts: [] });
+  return null;
+}
+
+/** One post-order step; null means keep walking. Identifiers still take their
+ *  $VAR number in left-to-right order (only leaves assign). */
+function normStep(stack, L, vars) {
+  const f = stack[stack.length - 1];
+  const n = f.node;
+  if (L.ident.has(n.type)) {
+    if (!vars.has(n.text)) vars.set(n.text, `$VAR${vars.size + 1}`);
+    return finishNorm(stack, vars.get(n.text));
   }
-  return "";
+  if (L.literal.has(n.type)) return finishNorm(stack, literalToken(n.type));
+  if (f.kids === null) f.kids = normKids(n, L);
+  if (f.i < f.kids.length) return normDescend(stack);
+  return finishNorm(stack, f.kids.length ? `${n.type}(${f.parts.join(",")})` : n.type);
+}
+
+function normalize(root, L, vars) {
+  const stack = [{ node: root, kids: null, i: 0, parts: [] }];
+  let done = null;
+  while (done === null && stack.length) done = normStep(stack, L, vars);
+  return done === null ? "" : done;
 }
 
 /** Upstream _body_containers: body-typed children, the `body` field, and the

@@ -4107,29 +4107,38 @@ function cyclomatic(node, L) {
   });
   return cc;
 }
+function cogStep(stack, L) {
+  const f = stack[stack.length - 1];
+  if (f.i === 0 && L.jump.has(f.node.type)) return cogJump(stack);
+  if (f.i < f.node.children.length) return cogDescend(stack, L);
+  return cogFinish(stack, L);
+}
+function cogJump(stack) {
+  stack.pop();
+  if (!stack.length) return 1;
+  stack[stack.length - 1].sum += 1;
+  return null;
+}
+function cogDescend(stack, L) {
+  const f = stack[stack.length - 1];
+  const flowBreak = L.branch.has(f.node.type) || L.loop.has(f.node.type);
+  const child = f.node.children[f.i++];
+  stack.push({ node: child, depth: flowBreak ? f.depth + 1 : f.depth, i: 0, sum: 0 });
+  return null;
+}
+function cogFinish(stack, L) {
+  const f = stack.pop();
+  const flowBreak = L.branch.has(f.node.type) || L.loop.has(f.node.type);
+  const value = flowBreak ? 1 + f.depth + f.sum : isBoolOp(f.node, L) ? 1 + f.sum : f.sum;
+  if (!stack.length) return value;
+  stack[stack.length - 1].sum += value;
+  return null;
+}
 function cogOf(root, rootDepth, L) {
   const stack = [{ node: root, depth: rootDepth, i: 0, sum: 0 }];
-  while (stack.length) {
-    const f = stack[stack.length - 1];
-    const n = f.node;
-    if (f.i === 0 && L.jump.has(n.type)) {
-      stack.pop();
-      if (!stack.length) return 1;
-      stack[stack.length - 1].sum += 1;
-      continue;
-    }
-    const flowBreak = L.branch.has(n.type) || L.loop.has(n.type);
-    if (f.i < n.children.length) {
-      const c = n.children[f.i++];
-      stack.push({ node: c, depth: flowBreak ? f.depth + 1 : f.depth, i: 0, sum: 0 });
-      continue;
-    }
-    stack.pop();
-    const value = flowBreak ? 1 + f.depth + f.sum : isBoolOp(n, L) ? 1 + f.sum : f.sum;
-    if (!stack.length) return value;
-    stack[stack.length - 1].sum += value;
-  }
-  return 0;
+  let done = null;
+  while (done === null && stack.length) done = cogStep(stack, L);
+  return done === null ? 0 : done;
 }
 function cognitive(node, L) {
   let total = 0;
@@ -4165,28 +4174,33 @@ function slocLines(tree, L, lines) {
   });
   return out2;
 }
+function pushSearchChildren(stack, n, L) {
+  const named = n.namedChildren;
+  for (let i2 = named.length - 1; i2 >= 0; i2--) stack.push({ kind: "search", node: named[i2] });
+  stack.push({ kind: "directIdent", node: n });
+  stack.push({ kind: "selfIdent", node: n });
+  const declarator = n.childForFieldName("declarator");
+  if (declarator) stack.push({ kind: "search", node: declarator });
+  const name2 = n.childForFieldName("name");
+  if (name2) stack.push({ kind: "search", node: name2 });
+}
+function declDirect(n, L) {
+  const direct = n.children.find((c) => L.ident.has(c.type));
+  return direct ? direct.text : null;
+}
+function declStep(stack, L) {
+  const it = stack.pop();
+  const n = it.node;
+  if (it.kind === "selfIdent") return L.ident.has(n.type) ? n.text : null;
+  if (it.kind === "directIdent") return declDirect(n, L);
+  pushSearchChildren(stack, n, L);
+  return null;
+}
 function declarationName(root, L) {
   const stack = [{ kind: "search", node: root }];
   while (stack.length) {
-    const it = stack.pop();
-    const n = it.node;
-    if (it.kind === "selfIdent") {
-      if (L.ident.has(n.type)) return n.text;
-      continue;
-    }
-    if (it.kind === "directIdent") {
-      const direct = n.children.find((c) => L.ident.has(c.type));
-      if (direct) return direct.text;
-      continue;
-    }
-    const named = n.namedChildren;
-    for (let i2 = named.length - 1; i2 >= 0; i2--) stack.push({ kind: "search", node: named[i2] });
-    stack.push({ kind: "directIdent", node: n });
-    stack.push({ kind: "selfIdent", node: n });
-    const declarator = n.childForFieldName("declarator");
-    if (declarator) stack.push({ kind: "search", node: declarator });
-    const name2 = n.childForFieldName("name");
-    if (name2) stack.push({ kind: "search", node: name2 });
+    const name2 = declStep(stack, L);
+    if (name2 !== null) return name2;
   }
   return null;
 }
@@ -4219,38 +4233,38 @@ function literalToken(nodeType) {
   if (type.includes("null")) return "$NONE";
   return "$LIT";
 }
-function normalize(root, L, vars) {
-  const kidsOf = (n) => n.children.filter((c) => !L.comment.has(c.type));
-  const stack = [{ node: root, kids: kidsOf(root), i: 0, parts: [] }];
-  const finish = (value) => {
-    stack.pop();
-    if (!stack.length) return value;
-    stack[stack.length - 1].parts.push(value);
-    return null;
-  };
-  while (stack.length) {
-    const f = stack[stack.length - 1];
-    const n = f.node;
-    if (L.ident.has(n.type)) {
-      if (!vars.has(n.text)) vars.set(n.text, `$VAR${vars.size + 1}`);
-      const done2 = finish(vars.get(n.text));
-      if (done2 !== null) return done2;
-      continue;
-    }
-    if (L.literal.has(n.type)) {
-      const done2 = finish(literalToken(n.type));
-      if (done2 !== null) return done2;
-      continue;
-    }
-    if (f.i < f.kids.length) {
-      const c = f.kids[f.i++];
-      stack.push({ node: c, kids: kidsOf(c), i: 0, parts: [] });
-      continue;
-    }
-    const done = finish(f.kids.length ? `${n.type}(${f.parts.join(",")})` : n.type);
-    if (done !== null) return done;
+function normKids(n, L) {
+  return n.children.filter((c) => !L.comment.has(c.type));
+}
+function finishNorm(stack, value) {
+  stack.pop();
+  if (!stack.length) return value;
+  stack[stack.length - 1].parts.push(value);
+  return null;
+}
+function normDescend(stack) {
+  const f = stack[stack.length - 1];
+  const child = f.kids[f.i++];
+  stack.push({ node: child, kids: null, i: 0, parts: [] });
+  return null;
+}
+function normStep(stack, L, vars) {
+  const f = stack[stack.length - 1];
+  const n = f.node;
+  if (L.ident.has(n.type)) {
+    if (!vars.has(n.text)) vars.set(n.text, `$VAR${vars.size + 1}`);
+    return finishNorm(stack, vars.get(n.text));
   }
-  return "";
+  if (L.literal.has(n.type)) return finishNorm(stack, literalToken(n.type));
+  if (f.kids === null) f.kids = normKids(n, L);
+  if (f.i < f.kids.length) return normDescend(stack);
+  return finishNorm(stack, f.kids.length ? `${n.type}(${f.parts.join(",")})` : n.type);
+}
+function normalize(root, L, vars) {
+  const stack = [{ node: root, kids: null, i: 0, parts: [] }];
+  let done = null;
+  while (done === null && stack.length) done = normStep(stack, L, vars);
+  return done === null ? "" : done;
 }
 function bodyContainers(root, L) {
   const out2 = [];
