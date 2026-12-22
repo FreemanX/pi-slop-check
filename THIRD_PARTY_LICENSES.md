@@ -5,7 +5,7 @@ first-party.
 
 ## scb-check (Apache-2.0 LICENSE file)
 
-By Gabriel Orlanski. `extensions/slop/resources/slop_rules/*.yml` are copied from
+By Gabriel Orlanski. `extensions/slop/resources/slop_rules/*.yaml` are copied from
 scb-check (commit `a861822`), and the scoring and tree-walking rules are ported from
 its source (see README). The project's LICENSE file, reproduced below, is Apache-2.0;
 its package metadata (`pyproject.toml`) declares MIT.
@@ -392,6 +392,9 @@ SOFTWARE.
 
 ## crapper v0.1.0 (0BSD, behavior reference only)
 
+By Robert C. Martin (Uncle Bob).
+Upstream: https://github.com/unclebob/crapper
+
 No crapper code is vendored or bundled: the CRAP semantics in Slop
 reimplement its public behavior (formula, ordering, rounding) without
 copying code. Reference checkout at commit
@@ -400,6 +403,9 @@ declares 0BSD (SPDX `0BSD`).
 
 ## dryer (0BSD, behavior reference only)
 
+By Robert C. Martin (Uncle Bob).
+Upstream: https://github.com/unclebob/dryer
+
 No dryer code is vendored or bundled: the near-duplicate semantics in Slop
 reimplement its public behavior (normalization, subtree prints, Jaccard
 score, minima) without copying code. Reference checkout at commit
@@ -407,6 +413,9 @@ score, minima) without copying code. Reference checkout at commit
 declares 0BSD (SPDX `0BSD`).
 
 ## mutator v0.1.0 (0BSD, behavior reference only)
+
+By Robert C. Martin (Uncle Bob).
+Upstream: https://github.com/unclebob/mutator
 
 No mutator code is vendored or bundled: the mutation semantics in Slop
 reimplement its public behavior (operators, sites, baseline, timeout,

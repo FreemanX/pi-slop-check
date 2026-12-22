@@ -76,6 +76,14 @@ The argument is auto-classified (commit / directory / files).
 Test files and generated files are skipped by default; files you name
 explicitly are always measured.
 
+With `--mutate`, the test command runs in the overlay copy with
+`PYTHONSAFEPATH=1` and `PYTHONPATH=<overlay>` set, so a script reached
+through a symlink still imports the mutated file. Running a Python script
+directly (`python3 check.py`) relies on `PYTHONSAFEPATH=1`, which needs
+Python 3.11+; on Python 3.9-3.10 use `python3 -c "import check"` (or
+`python3 -m pytest` / `python3 -m unittest`) so the overlay directory
+takes precedence on `sys.path`.
+
 Every argument is a documented flag, that flag's value, or the target, and
 flag order does not matter. Unknown flags and mixed target kinds fail with
 a message rather than measuring the wrong thing. Paths accept `~`; quote a
@@ -108,7 +116,7 @@ Top 5 eroded functions:
   ✖ god.py process:1 CC 12 cog 16 SLOC 26 mass 61.19
   · clones.py handle_a:1 CC 3 cog 4 SLOC 7 mass 7.94
   · clones.py handle_b:9 CC 3 cog 4 SLOC 7 mass 7.94
-reference: crap na (no coverage file: pass --coverage FILE (LCOV), or --coverage-command CMD to run a command that writes an LCOV file; 3 of 3 functions have CC ≥ 3, the only ones that can exceed CRAP 10 at any coverage)
+reference: crap na (no coverage file: pass --coverage FILE (LCOV), or --coverage-command CMD to run a command that writes an LCOV file; 3 of 3 functions have CC >= 3, the only ones that can exceed CRAP 10 at any coverage)
 reference: dup 1 above of 3
 reference: mut na (mutation not requested: pass --mutate --test-command CMD (one test run per mutant))
   · clones.py handle_a:1-7 <> clones.py handle_b:9-15 similarity 1 (ref 0.8)
@@ -139,7 +147,12 @@ agent-facing tool takes `toFile` the same way.
 
 ## Requirements
 
-- `node` (16+).
+- `node`: 16+ for the standalone tree-sitter analyzer bundle. Pi itself
+  (`@earendil-works/pi-coding-agent`) needs `Node 22.19+`, and the
+  `SLOP_OFFLINE=1` tests need `Node 22.18+`.
+- **macOS / Linux (POSIX)**: slop uses POSIX `PATH`, `sh -c`,
+  process-group signaling, and `0700`/`0600` permissions; native Windows
+  is not supported.
 - Python: `python3` 3.9 or newer. A file with syntax newer than that Python
   - `match`: 3.10, `except*`: 3.11 - is reported as a per-file syntax error.
   With no `python3` on PATH, Python files are rejected with one message;
@@ -180,9 +193,12 @@ flags or the `measure_slop` tool parameters listed under [Usage](#usage).
 - **Commit review**: the files changed by the commit are staged to temp
   (`git diff-tree` against the first parent, `git show` for post-image
   content), and your working copy is never touched.
-- **Directory scans** stop after 5000 files with a "scope too broad"
-  error, and stay inside the scan root (symlinks escaping it are skipped,
-  cycles are safe).
+- **Directory scans** skip dependency, VCS, virtualenv and build-output
+  directories by default (`.git`, `node_modules`, `site-packages`, venvs,
+  `__pycache__`, `dist`, `build`, `target/`, `.next`, `.nuxt`, `.cache`,
+  tool caches); they stop after 5000 files with a "scope too broad" error,
+  and stay inside the scan root (symlinks escaping it are skipped, cycles
+  are safe).
 - **Generated code** is skipped by default in every scope (see deviation 7).
 - **Temp hygiene**: staged files live under `$TMPDIR/pi-slop-*-<pid>-…` (the OS temp dir, by realpath); each run
   sweeps entries whose owning pid is dead and never touches live sessions.
@@ -197,7 +213,7 @@ flags or the `measure_slop` tool parameters listed under [Usage](#usage).
 | C++ | `.cpp`, `.cc`, `.cxx`, `.c++`, `.hpp`, `.hh`, `.hxx`, `.h` | `analyze_generic.mjs` (tree-sitter) | ✅ | — |
 | C | `.c` | `analyze_generic.mjs` (tree-sitter, C++ table) | ✅ | — |
 | Rust | `.rs` | `analyze_generic.mjs` (tree-sitter) | ✅ | — |
-| `.php`, Zig, Haskell | — | not supported | — | — |
+| Zig, Haskell | — | not supported | — | — |
 
 All non-Python languages share one generic walker (a port of upstream's
 `generic.py`) driven by per-language tables (`cpp.py`, `rust.py`,
@@ -221,7 +237,7 @@ pinned versions (see `VERSIONS`), loaded through `web-tree-sitter`; no native
 build is needed. `.h` is parsed as C++. CamelCase test files
 (`BufferTest.cpp`) count as tests.
 
-`.tsx` and `.jsx` go beyond upstream's suffix table (deviation 7): `.tsx`
+`.tsx` and `.jsx` go beyond upstream's suffix table (deviation 8): `.tsx`
 uses tree-sitter's `tsx` grammar with the TypeScript table, `.jsx` the
 JavaScript grammar (which includes JSX). JSX adds no branches of its own:
 `{cond && <X/>}` counts its `&&` and `{a ? <X/> : <Y/>}` its ternary, as
@@ -425,10 +441,13 @@ CRAP needs coverage: a file or a custom command. Nothing expensive runs
 unless asked; the base measurement is static.
 
 - **Format.** `--coverage FILE` accepts LCOV (`SF:`/`DA:`/`BRDA:`).
-  A coverage filepath matches a measured file only when the measured
-  absolute path ends with `/` + the whole filepath (never by basename:
-  two `__init__.py` files in different packages stay distinct).
-  Repeated `--coverage` files merge as LCOV does.
+  A coverage `SF:` key matches a measured file when the measured
+  absolute path ends with `/` + the whole key (or the two name the same
+  file by exact/realpath/display-relative match). A key that carries a
+  directory prefix (`pkg/a/__init__.py`) therefore keeps same-basename
+  files distinct (`pkg/a/__init__.py` vs `pkg/b/__init__.py`), while a
+  bare-basename key (`__init__.py`) matches every measured file with that
+  basename. Repeated `--coverage` files merge as LCOV does.
 - **Custom command (`--coverage-command CMD`).** Run via `sh -c CMD`
   with env `SLOP_COVERAGE_OUT=<OUT path>`; the command must write an
   LCOV file there. OUT is `$TMPDIR/pi-slop-<uid>/cov-<scope>-<UTC>-<pid>.lcov`
@@ -501,26 +520,32 @@ lines](#reference-lines) reimplement (crapper, dryer, mutator; see
 [Credits](#credits)), whose behavior was the
 spec where no Slop rule already covered it:
 
-10. **Slop CC is the single CC.** CRAP consumes Slop's own complexity,
-    which counts no `match` arms (Python) and no `case`/`match` arms or
-    `??` (other languages); crapper counts one per arm. One measurement,
-    one implementation: match arms are usually flat dispatch, and a
-    second CC definition would let the two disagree about the same
-    function.
-11. **CRAP exactly 10.0 reads above** (the reference reads only strictly
+9. **Slop CC is the single CC.** CRAP consumes Slop's own complexity.
+   Python counts `0` for a `match` statement itself and for each `case`
+   arm, so a `match`-only function reads CC 1 and cog 0; C/C++/JS/TS/Rust
+   add `+1` for the `switch`/`match` statement itself, and their `case`
+   arms add nothing; `??` adds nothing anywhere. crapper counts one per
+   arm. One measurement, one implementation: match arms are usually flat
+   dispatch, and a second CC definition would let the two disagree about
+   the same function.
+10. **CRAP exactly 10.0 reads above** (the reference reads only strictly
     greater). A function sitting exactly on the line deserves the same
     look as one just over it.
-12. **Coverage reads 0.0 when the file is missing from a provided report,
+11. **Coverage reads 0.0 when the file is missing from a provided report,
     na when no report is given.** A measured file no LCOV record matches
     counts as untested (0.0) once `--coverage` names a file; without the
     flag there is nothing to read against, so the line is na. The span
     denominator is the listed executable lines in `[start, end]`
     (see deviation 19); when any BRDA record lies in the span, the
-    BRDA-taken share replaces the line share. `SF:` keys
-    suffix-match (longest wins); a tie between distinct keys matches
-    nothing, while one key may serve several files (the same basename in
-    two directories gets the same record).
-13. **Near-duplicates sit next to the exact-clone machinery.** They share
+    BRDA-taken share replaces the line share. An `SF:` key matches when
+    the measured absolute path ends with `/` + the whole key (or the two
+    name the same file by exact/realpath/display-relative match; see
+    [Coverage](#coverage)); the longest key wins, and a tie between
+    distinct keys matches nothing. A key carrying a directory prefix
+    keeps same-basename files apart (`pkg/a/__init__.py` vs
+    `pkg/b/__init__.py`), while a bare-basename key serves every measured
+    file with that basename.
+12. **Near-duplicates sit next to the exact-clone machinery.** They share
     its spans and plumbing but not its normalizer (identifier renaming +
     literal kinds for dup, callee/operator-kept markers for clones), so
     verbosity semantics are untouched. Only depth-0 function definitions
@@ -528,10 +553,10 @@ spec where no Slop rule already covered it:
     function for dup only); pairs are capped at 2000 with a `truncated`
     flag; the minima (0.8 similarity, 4 lines, 20 nodes) are fixed with
     no flag, as calibrated.
-14. **Any function with CC ≥ 3 and 0% coverage is above CRAP 10**
+13. **Any function with CC ≥ 3 and 0% coverage is above CRAP 10**
     (3^2+3=12). That is inherent to the formula, not a bug: uncovered
     branching reads as risk even at low complexity.
-15. **Mutation is opt-in, overlay-based, and forgetful.** The baseline
+14. **Mutation is opt-in, overlay-based, and forgetful.** The baseline
     runs once in the symlink overlay, never in the real tree (stricter
     than the reference); there is no persistence across runs and no
     automatic test-command detection (`--test-command` is required), so
@@ -540,23 +565,25 @@ spec where no Slop rule already covered it:
     String-formatting `%` mutants (a `BinOp` `Mod` on a string) always
     die with `TypeError`, which can inflate the score; a string-format
     filter is possible later work, not built now.
-16. **Deep expressions become errors entries.** A file whose nesting
+15. **Deep expressions become errors entries.** A file whose nesting
     overflows the AST walkers (~500+ nested operators) is recorded as a
     per-file errors entry (`expression too deeply nested`) instead of
     crashing the run; its clones are dropped. Making the walkers
     iterative is a separate task.
-17. **Candidate order is UTF-16 code-unit order, not locale** (file,
+16. **Candidate order is UTF-16 code-unit order, not locale** (file,
     start, metric): reports are byte-identical across machines.
-18. **Analyzer errors without `skipped` stay out of the user-facing
-    report**. Only skipped files (with reasons) and
-    partially-read counts surface as warnings; other analyzer errors
-    (e.g. a file that fails to parse) only shrink the measured set.
-19. **The tool text is a short summary plus the path of the report JSON.**
+17. **Per-file analyzer errors surface in `report.warnings`.** Syntax
+    errors, encoding errors, and expressions too deeply nested to walk
+    are listed as warnings (at most 10 shown, the rest counted) while
+    still shrinking the measured set: the affected file drops out or
+    loses its clones, so a broken file never silently distorts the
+    scores.
+18. **The tool text is a short summary plus the path of the report JSON.**
     On a big scope the JSON ran to
     ~122 KB (~30K tokens) and flooded the agent's context for one call;
     the same data now goes to the JSON file (see [Where the full report
     goes](#where-the-full-report-goes)) and the text keeps the summary.
-20. **CRAP divides by listed executable lines, not SLOC lines.**
+19. **CRAP divides by listed executable lines, not SLOC lines.**
     Coverage tools list a multi-line statement once, on its first
     line: a function with a 16-line dict-literal return and
     multi-line assignments has 31 SLOC lines but only 5 listed
@@ -591,7 +618,10 @@ Proof: `tests/dirtest.mjs` (scratch git repo from
 
 Execution is fully async. Progress renders above the input box
 (`setWidget("slop", …)`) through 5 stages and is replaced by the verdict;
-Esc cancels and kills subprocesses. The status line names its scope
+Esc cancels a `measure_slop` tool run (Pi passes the tool an
+`AbortSignal`) and kills its subprocesses; for a `/slop` command run,
+cancellation applies when the host provides `ctx.signal`. The status line
+names its scope
 (`SLOP WATCH [1b6c9b14] — …`) and colors each metric by its band: green
 good, orange (`255;140;0`) watch, red bad. `/slop` notifies at `info` or
 `warning`, never `error` (reserved for measurement failures). In print
@@ -632,7 +662,7 @@ dim for na; they never go red.
 ### Development
 
 ```
-npm install              # dev deps: web-tree-sitter, typebox
+npm install              # dev deps: web-tree-sitter, typebox, esbuild
 scripts/build.sh         # rebuild extensions/slop/analyze_generic.bundle.mjs
 tests/run-all.sh         # every suite
 tests/run-all.sh muttest # only the suites named
@@ -688,8 +718,9 @@ formatted file before committing.
 - `extensions/slop/resources/grammars/`: vendored WASM grammars and the
   `web-tree-sitter` runtime, with versions in `VERSIONS`.
 - `scripts/build.sh`: builds the analyzer bundle.
-- `tests/`: `run-all.sh` and the suites (`crapptest`, `duptest` and `muttest`
-  cover the reference lines); `_env.mjs` holds shared paths, the scratch `TMPDIR` and the bundle import.
+- `tests/`: `run-all.sh` and the suites (`crapptest`, `covcmdtest`, `duptest`
+  and `muttest` cover the reference lines); `_env.mjs` holds shared paths, the
+  scratch `TMPDIR` and the bundle import.
 - `THIRD_PARTY_LICENSES.md`: licenses of vendored and bundled code.
 
 ## Credits
@@ -744,9 +775,11 @@ If you use these metrics in writing, cite the paper:
 - **Parsers**: tree-sitter and its C, C++, Rust, TypeScript/TSX and
   JavaScript grammars; ast-grep runs the Python slop rules.
 - **The reference lines** (CRAP, near-duplicate functions, mutation
-  testing) reimplement the public behavior of the reference tools
-  crapper, dryer and mutator (all 0BSD) without copying code; pinned
-  commits are listed in `THIRD_PARTY_LICENSES.md`.
+  testing) reimplement the public behavior of Robert C. Martin's (Uncle
+  Bob) reference tools crapper (<https://github.com/unclebob/crapper>),
+  dryer (<https://github.com/unclebob/dryer>) and mutator
+  (<https://github.com/unclebob/mutator>) (all 0BSD) without copying
+  code; pinned commits are listed in `THIRD_PARTY_LICENSES.md`.
 - **Licenses** of all vendored and bundled code: `THIRD_PARTY_LICENSES.md`.
 
 This package is an independent port. It is not affiliated with or endorsed

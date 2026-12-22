@@ -13,6 +13,26 @@ permissions:
 
 jobs:
   test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install ast-grep CLI
+        run: npm install --global @ast-grep/cli
+      - name: Run test suite (offline)
+        run: SLOP_OFFLINE=1 ./tests/run-all.sh
+
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -25,7 +45,13 @@ jobs:
           python-version: '3.12'
       - name: Install ast-grep CLI
         run: npm install --global @ast-grep/cli
-      - name: Run test suite
-        run: SLOP_OFFLINE=1 ./tests/run-all.sh
+      - name: Install dependencies
+        run: npm ci
+      - name: Build the analyzer bundle
+        run: ./scripts/build.sh
+      - name: Check the committed bundle is fresh
+        run: git diff --exit-code extensions/slop/analyze_generic.bundle.mjs
+      - name: Run the full test suite
+        run: ./tests/run-all.sh
       - name: Check npm package contents
         run: npm pack --dry-run
