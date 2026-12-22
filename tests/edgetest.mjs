@@ -185,5 +185,27 @@ ok("to-file expands ~", home === HOME + "/slop-reports/tilde-test.md" && existsS
   try { await mod.measure({ cwd: SCRATCH, mode: "commit", commit: "-deadbeef" }); ok("commit -rejected", false, "no throw"); }
   catch (e) { ok("commit -rejected", /must not start with/.test(e.message), String(e.message).slice(0, 100)); }
 }
+
+// 18. askTarget quotes a spaced directory once, not twice.
+{
+  ok("targetArg quotes a spaced directory", mod.targetArg("A directory", "my dir") === '"my dir"',
+    mod.targetArg("A directory", "my dir"));
+  ok("targetArg keeps an already-quoted directory", mod.targetArg("A directory", '"my dir"') === '"my dir"',
+    mod.targetArg("A directory", '"my dir"'));
+  ok("targetArg keeps an already single-quoted directory", mod.targetArg("A directory", "'my dir'") === "'my dir'",
+    mod.targetArg("A directory", "'my dir'"));
+  ok("targetArg leaves other labels alone", mod.targetArg("A commit", "abc 123") === "abc 123",
+    mod.targetArg("A commit", "abc 123"));
+}
+
+// 19. >200 JS files go through --files-json in analyze_generic.bundle.mjs.
+{
+  const d = scratchDir("edge-jsjson-");
+  for (let i = 0; i < 201; i++)
+    writeFileSync(`${d}/m_${i}.js`, `export function f_${i}(x) { return x + ${i}; }\n`);
+  const r = await mod.measure({ cwd: d, mode: "path", path: d, topN: 3 });
+  ok(">200 JS files measured via --files-json", r.report.files_scanned === 201 && r.report.total_functions === 201,
+    JSON.stringify([r.report.files_scanned, r.report.total_functions]));
+}
 console.log(`\n--- ${pass} pass, ${fail} fail ---`);
 if (fail) process.exit(1);

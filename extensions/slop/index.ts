@@ -720,26 +720,13 @@ async function runAnalyzerOnce(g: AnalyzerGroup, extra: string[], prog?: Progres
 }
 
 /** A file list past the inline limit goes to the analyzer as a JSON file path
- *  (ARG_MAX safety). An analyzer that does not read the list yields no files,
- *  so fall back to inline chunks. */
+ *  (ARG_MAX safety). */
 async function runGroupLarge(g: AnalyzerGroup, agg: Analysis, prog?: Progress & { signal?: AbortSignal }): Promise<void> {
   const listFile = join(tmpdir(), `pi-slop-files-${process.pid}-${Date.now()}-${filesListCounter++}.json`);
-  const files = new Set(g.files.map((f) => resolve(f)));
-  let listed: Analysis | null = null;
   try {
     writeFileSync(listFile, JSON.stringify(g.files));
-    listed = await runAnalyzerOnce(g, ["--files-json", listFile], prog);
-  } catch { listed = null; }
-  finally { removeFile(listFile); }
-  // An analyzer that does not read the list measures the list file itself (or
-  // nothing): only a result whose files are all in scope means the list was read.
-  if (listed && listed.files.length && listed.files.every((f) => files.has(resolve(f.file)))) {
-    mergeAnalysis(agg, listed);
-    return;
-  }
-  // An analyzer without --files-json support needs the whole list in one
-  // invocation (cross-file clones and near-duplicates span the list).
-  mergeAnalysis(agg, await runAnalyzerOnce(g, g.files, prog));
+    mergeAnalysis(agg, await runAnalyzerOnce(g, ["--files-json", listFile], prog));
+  } finally { removeFile(listFile); }
 }
 
 async function runGroup(g: AnalyzerGroup, agg: Analysis, prog?: Progress & { signal?: AbortSignal }): Promise<void> {
@@ -2034,7 +2021,7 @@ async function runCoverageProcess(shellCmd: string, cwd: string,
     // 'wx' fails on a pre-planted file or symlink instead of following it; the
     // unique names from coverageOutPath make a collision impossible.
     const logStream = createWriteStream(logPath, { flags: "wx", mode: 0o600 });
-    const push = (d: string) => { tail = (tail + d).slice(-8192); logStream.write(d); };
+    const push = (d: string) => { tail = (tail + d).slice(-8192); if (!logError) logStream.write(d); };
     let child: any;
     let done = false;
     let timedOut = false;
@@ -2129,7 +2116,7 @@ type CoverageCtx = { opts: any; scopeFiles: string[]; scopeDir: string; out: str
 /** Run one coverage process after the confirm step; abort cancels the
  *  measurement. Without a dialog the run proceeds. */
 async function confirmAndRun(c: CoverageCtx, info: Omit<CoverageRunInfo, "out" | "log" | "timeoutS">, shown: string,
-    shellCmd: string | null, cwd: string, env: any): Promise<CoverageAcquired> {
+    shellCmd: string, cwd: string, env: any): Promise<CoverageAcquired> {
   if (c.confirm && !(await c.confirm(shown)))
     return { extraResolved: [], coverageNaReason: "coverage run declined" };
   const run = await runCoverageProcess(shellCmd, cwd, c.timeoutS * 1000, c.prog?.signal, c.log, env);
@@ -2794,22 +2781,44 @@ function takeValue(parts: string[], i: number): string | undefined {
 /** A commit hash: 7-40 hex characters. */
 const isCommitHash = (tok: string) => /^[0-9a-f]{7,40}$/i.test(tok);
 
+type ArgScan = { out: string[]; cur: string; quote: string; started: boolean };
+
+/** Append the pending token and reset the scan state. */
+function flushArg(s: ArgScan): number {
+  if (!s.started) return 0;
+  s.out.push(s.cur);
+  s.cur = "";
+  s.started = false;
+  return 0;
+}
+
+/** Inside an open quote: close on the matching quote, else append. */
+function quoteStep(s: ArgScan, c: string): number {
+  if (c === s.quote) s.quote = "";
+  else s.cur += c;
+  return 0;
+}
+
+/** Consume one character; returns the extra characters consumed (a backslash
+ *  escape eats the next character). */
+function argScanStep(s: ArgScan, args: string, i: number): number {
+  const c = args[i];
+  if (c === "\\" && s.quote !== "'" && i + 1 < args.length) { s.cur += args[i + 1]; s.started = true; return 1; }
+  if (s.quote) return quoteStep(s, c);
+  if (c === '"' || c === "'") { s.quote = c; s.started = true; return 0; }
+  if (/\s/.test(c)) return flushArg(s);
+  s.cur += c; s.started = true;
+  return 0;
+}
+
 /** Split /slop arguments on whitespace; '…' and "…" group a path with spaces.
  *  A backslash escapes the next character outside quotes and inside "…"; a
  *  single-quoted span is literal. */
 export function splitArgs(args: string): string[] {
-  const out: string[] = [];
-  let cur = "", quote = "", started = false;
-  for (let i = 0; i < args.length; i++) {
-    const c = args[i];
-    if (c === "\\" && quote !== "'" && i + 1 < args.length) { cur += args[++i]; started = true; continue; }
-    if (quote) { if (c === quote) quote = ""; else cur += c; continue; }
-    if (c === '"' || c === "'") { quote = c; started = true; continue; }
-    if (/\s/.test(c)) { if (started) { out.push(cur); cur = ""; started = false; } continue; }
-    cur += c; started = true;
-  }
-  if (started) out.push(cur);
-  return out;
+  const s: ArgScan = { out: [], cur: "", quote: "", started: false };
+  for (let i = 0; i < args.length; ) i += 1 + argScanStep(s, args, i);
+  if (s.started) s.out.push(s.cur);
+  return s.out;
 }
 
 type TargetKind = "commit" | "dir" | "file";
@@ -2970,9 +2979,13 @@ async function askTarget(ctx: any): Promise<string | undefined> {
   if (!pick) return undefined;
   const value = String((await ctx.ui.input(pick.label, pick.hint)) ?? "").trim();
   if (!value) return undefined;
-  // A directory path with spaces must survive `${target} ${args}` parsing.
-  const picked = pick.label === "A directory" ? quotePath(value) : value;
-  return pick.prefix + picked;
+  return pick.prefix + targetArg(pick.label, value);
+}
+
+/** The target argument a picked label yields: a spaced directory is quoted
+ *  unless the user already wrapped it in matching quotes. */
+export function targetArg(label: string, value: string): string {
+  return label === "A directory" && !/^(["']).*\1$/.test(value) ? quotePath(value) : value;
 }
 
 /** Parse, keeping usage errors in our own voice instead of pi's "Extension error". */
@@ -3023,22 +3036,39 @@ function failureResult(e: unknown): { content: { type: "text"; text: string }[];
 /** Build measure() options from tool params. One scope source per call
  *  (target, path, files, or commit): two are an error, never one
  *  silently dropped. */
-export function toolScope(params: any, cwd: string): any {
-  const allowed = new Set(["target", "path", "files", "commit", "mode", "includeTests", "topN", "toFile", "coverage", "coverageCommand", "coverageTimeout", "mutate", "testCommand", "timeoutFactor", "maxWorkers", "lines"]);
-  for (const key of Object.keys(params ?? {})) if (!allowed.has(key)) throw new Error(`unsupported parameter "${key}": slop measures ${SUPPORTED_KINDS}`);
+const TOOL_PARAMS = new Set(["target", "path", "files", "commit", "mode", "includeTests", "topN", "toFile", "coverage", "coverageCommand", "coverageTimeout", "mutate", "testCommand", "timeoutFactor", "maxWorkers", "lines"]);
+
+function checkToolKeys(params: any): void {
+  for (const key of Object.keys(params ?? {}))
+    if (!TOOL_PARAMS.has(key)) throw new Error(`unsupported parameter "${key}": slop measures ${SUPPORTED_KINDS}`);
+}
+
+/** Reject empty scope values before any of them is read as a target. */
+function checkScopeValues(params: any): void {
   for (const key of ["target", "path", "commit"])
     if (params[key] !== undefined) requireTarget(params[key], key);
   if (Array.isArray(params.files)) for (const f of params.files) requireTarget(f, "file path");
-  if (params.topN !== undefined && !(Number.isInteger(params.topN) && params.topN > 0))
-    throw new Error(`topN must be a positive integer (got ${params.topN})`);
-  if (params.timeoutFactor !== undefined && !(Number.isInteger(params.timeoutFactor) && params.timeoutFactor > 0))
-    throw new Error(`timeoutFactor must be a positive integer (got ${params.timeoutFactor})`);
-  if (params.maxWorkers !== undefined && !(Number.isInteger(params.maxWorkers) && params.maxWorkers > 0))
-    throw new Error(`maxWorkers must be a positive integer (got ${params.maxWorkers})`);
+}
+
+function checkPositiveInt(params: any, key: string): void {
+  const v = params[key];
+  if (v !== undefined && !(Number.isInteger(v) && v > 0))
+    throw new Error(`${key} must be a positive integer (got ${v})`);
+}
+
+function checkLines(params: any): void {
   if (params.lines !== undefined && !(Array.isArray(params.lines) && params.lines.every((n: any) => Number.isInteger(n) && n > 0)))
     throw new Error(`lines must list positive integers (got ${JSON.stringify(params.lines)})`);
-  if (params.coverageTimeout !== undefined && !(Number.isInteger(params.coverageTimeout) && params.coverageTimeout > 0))
-    throw new Error(`coverageTimeout must be a positive integer (got ${params.coverageTimeout})`);
+}
+
+export function toolScope(params: any, cwd: string): any {
+  checkToolKeys(params);
+  checkScopeValues(params);
+  checkPositiveInt(params, "topN");
+  checkPositiveInt(params, "timeoutFactor");
+  checkPositiveInt(params, "maxWorkers");
+  checkLines(params);
+  checkPositiveInt(params, "coverageTimeout");
   const sources = Object.entries({ target: params.target, path: params.path,
     files: params.files?.length ? params.files : undefined, commit: params.commit })
     .filter(([, v]) => v !== undefined).map(([k]) => k);
